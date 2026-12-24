@@ -30,6 +30,7 @@ from portage.schemas.task import ExecutionPlan
 if TYPE_CHECKING:
     from portage.executor import BrowserExecutor
     from portage.memory import MemoryStore
+    from portage.recovery import RecoveryEngine
 
 log = logging.getLogger(__name__)
 _ACTION_ADAPTER = TypeAdapter(Action)
@@ -125,13 +126,20 @@ class AgentRuntime:
         executor: BrowserExecutor,
         config: RuntimeConfig | None = None,
         store: MemoryStore | None = None,
+        recovery: RecoveryEngine | None = None,
         mode: str = "harness",  # "harness" | "baseline"
     ) -> None:
         self.provider = provider
         self.executor = executor
         self.config = config or RuntimeConfig()
         self.store = store
+        self.recovery = recovery
         self.mode = mode
+
+    async def _dispatch(self, action: Action, step_index: int) -> ActionResult:
+        if self.recovery is not None:
+            return await self.recovery.execute(action, step_index)
+        return await self.executor.step(action)
 
     async def run(
         self,
@@ -246,7 +254,7 @@ class AgentRuntime:
                 record.summary = action.summary
                 break
 
-            result = await self.executor.step(action)
+            result = await self._dispatch(action, abs_i)
             step.result = result
             record.steps.append(step)
             history.append(
