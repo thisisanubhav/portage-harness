@@ -9,7 +9,9 @@ submit, and the verifier's first deterministic assertion.
 """
 from __future__ import annotations
 
+from portage.schemas.actions import Target
 from portage.schemas.task import OracleAssertion, Task
+from portage.verifier.checks import DomCheck, TextPresentCheck
 
 TASK_ID = "t01_draft_urgent_shipment"
 
@@ -51,6 +53,19 @@ def build(mock_base_url: str) -> Task:
         verifier_hints=[
             "On the detail page for ticket tkt_01, the Draft reply textbox should contain a non-empty message.",
             "After saving, the page should show a 'Draft saved.' status indicator.",
+        ],
+        verifier_checks=[
+            DomCheck(
+                name="draft-field-non-empty",
+                navigate_to=f"{mock_base_url}/inbox/tkt_01",
+                target=Target(role="textbox", name="Draft reply"),
+                attr="value",
+                predicate="non_empty",
+            ),
+            TextPresentCheck(
+                name="draft-saved-indicator",
+                text="Draft saved.",
+            ),
         ],
         oracle=[
             OracleAssertion(name="tkt_01-has-draft", check=_has_draft_on_tkt_01),
