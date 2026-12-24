@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+
+# Node
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+
+# DB
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+
+# Playwright
+playwright-report/
+test-results/
+.cache/
+
+# Benchmark artifacts (results are checked in from benchmarks/results/)
+benchmarks/runs/
+screenshots/
+
+# Logs
+*.log
+logs/
