@@ -39,7 +39,9 @@ from urllib.request import Request, urlopen
 
 from benchmarks.scripted_drivers import DRIVER_BY_TASK
 from portage.config import Settings
+from portage.db import init_db, make_engine, make_sessionmaker
 from portage.executor import BrowserExecutor
+from portage.memory import MemoryStore
 from portage.planner import plan as make_plan
 from portage.policy import PolicyConfig
 from portage.providers import Provider, ScriptedProvider, get_provider
@@ -112,7 +114,7 @@ class TrialResult:
 
 async def _run_trial(
     *, task: Task, mock_base: str, provider: Provider, trial_i: int, mode: str,
-    recovery_enabled: bool, verifier_enabled: bool,
+    recovery_enabled: bool, verifier_enabled: bool, store: MemoryStore | None,
 ) -> TrialResult:
     _reset_mock(mock_base)
     if task.chaos:
@@ -132,6 +134,7 @@ async def _run_trial(
             provider=provider, executor=ex,
             config=RuntimeConfig(max_steps=40),
             recovery=recovery,
+            store=store,
             mode=mode,
         )
         record = await runtime.run(await make_plan(task))
@@ -273,38 +276,47 @@ async def run_cli(args: argparse.Namespace) -> int:
     if args.provider:
         settings = settings.model_copy(update={"portage_provider": args.provider})
 
-    task_ids = args.tasks or ALL_TASKS
-    tasks = [_load_task(t, args.mock) for t in task_ids]
-    all_rows: list[TrialResult] = []
-    aggregates: list[ModeAggregate] = []
+    # Set up persistence (dashboard reads this). Opt out with --no-store.
+    store: MemoryStore | None = None
+    engine = None
+    if not args.no_store:
+        engine = make_engine(settings.portage_db_url)
+        await init_db(engine)
+        store = MemoryStore(make_sessionmaker(engine))
 
-    for task in tasks:
-        for mode in ("baseline", "harness"):
-            trials: list[TrialResult] = []
-            for i in range(args.trials):
-                # Fresh scripted driver per trial (the callable state is per-instance).
-                provider = _provider_for(task.id, args.mock, settings)
-                tr = await _run_trial(
-                    task=task,
-                    mock_base=args.mock,
-                    provider=provider,
-                    trial_i=i,
-                    mode=mode,
-                    recovery_enabled=(mode == "harness"),
-                    verifier_enabled=(mode == "harness"),
-                )
-                trials.append(tr)
-                print(
-                    f"  [{task.id} {mode} trial {i + 1}/{args.trials}] "
-                    f"done={tr.success} verified={tr.verified} oracle={tr.oracle_passed} "
-                    f"steps={tr.steps} duration={tr.duration_ms}ms"
-                )
-            all_rows.extend(trials)
-            aggregates.append(_aggregate(trials))
+    try:
+        task_ids = args.tasks or ALL_TASKS
+        tasks = [_load_task(t, args.mock) for t in task_ids]
+        all_rows: list[TrialResult] = []
+        aggregates: list[ModeAggregate] = []
 
-    _print_summary(aggregates)
-    _write_results(all_rows, aggregates, args, settings)
-    return 0
+        for task in tasks:
+            for mode in ("baseline", "harness"):
+                trials: list[TrialResult] = []
+                for i in range(args.trials):
+                    provider = _provider_for(task.id, args.mock, settings)
+                    tr = await _run_trial(
+                        task=task, mock_base=args.mock, provider=provider,
+                        trial_i=i, mode=mode,
+                        recovery_enabled=(mode == "harness"),
+                        verifier_enabled=(mode == "harness"),
+                        store=store,
+                    )
+                    trials.append(tr)
+                    print(
+                        f"  [{task.id} {mode} trial {i + 1}/{args.trials}] "
+                        f"done={tr.success} verified={tr.verified} oracle={tr.oracle_passed} "
+                        f"steps={tr.steps} duration={tr.duration_ms}ms"
+                    )
+                all_rows.extend(trials)
+                aggregates.append(_aggregate(trials))
+
+        _print_summary(aggregates)
+        _write_results(all_rows, aggregates, args, settings)
+        return 0
+    finally:
+        if engine is not None:
+            await engine.dispose()
 
 
 def _print_summary(aggs: list[ModeAggregate]) -> None:
@@ -362,6 +374,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--provider", choices=["groq", "ollama", "openai", "scripted"],
         help="Override the configured provider.",
+    )
+    parser.add_argument(
+        "--no-store", action="store_true",
+        help="Skip SQLite persistence (dashboard will have no new data).",
     )
     args = parser.parse_args(argv)
     return asyncio.run(run_cli(args))
