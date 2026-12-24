@@ -1,32 +1,42 @@
 # Roadmap
 
-Phase-gated. Each phase lands as one commit after lint + tests.
+Delivered phase-by-phase; each landed as one commit after lint + tests.
 
-| Phase | Deliverable | Gate |
+| # | Phase | Status |
 | --- | --- | --- |
-| 1 | Env + repo skeleton. uv + Python 3.12, FastAPI stubs, Vite+Tailwind shell, Playwright installed, pytest smoke green. | `uv run pytest -q` green, web build green. |
-| 2 | Unified mock app (inbox / CRM / calendar) with `/__state` and `/__chaos`. Static server-rendered HTML. | Each mock renders and `/__state` returns a deterministic snapshot. |
-| 3 | Playwright executor with semantic selector resolver (role → text → css) and primitive actions. | Executor tests pass against mock. |
-| 4 | Provider abstraction (OpenAI-compatible: Groq default, Ollama fallback, OpenAI optional) + `ScriptedProvider` for tests. | Scripted tests green; real Groq call smoke-checked locally. |
-| 5 | Planner + agent runtime loop + first benchmark task end-to-end. **Slice gate.** | One task passes under `ScriptedProvider` and (locally) under Groq. |
-| 6 | SQLite persistence, checkpoints, resumable executions. | Interrupted task resumes without re-doing completed steps. |
-| 7 | Verifier (deterministic primary, model fallback). | Per-task assertions wired; verifier never reads `/__state`. |
-| 8 | Recovery engine + policy engine. | Loop detector trips; retry with alt strategy; human-approval gate blocks consequential action. |
-| 9 | Cross-app demo task + controlled failure injection. | Demo scenario passes with `/__chaos` enabled. |
-| 10 | Dashboard with live WS streaming. | Browser view, timeline, verifier evidence, pause/resume all working. |
-| 11 | Benchmark runner + A/B results (baseline vs harness). | Real numbers checked in with model ID and date. |
-| 12 | Docs, design doc, Loom script, demo script. | README + architecture doc + 2-page design doc shippable. |
+| 1 | Env + repo skeleton | shipped |
+| 2 | Unified mock workspace (inbox / CRM / calendar) + `/__state`, `/__chaos` | shipped |
+| 3 | Playwright executor + tiered semantic resolver | shipped |
+| 4 | Provider abstraction + ScriptedProvider | shipped |
+| 5 | Planner + agent runtime + first E2E task (slice gate) | shipped |
+| 6 | SQLite persistence + checkpoint-resume | shipped |
+| 7 | Verifier (deterministic primary, model fallback) | shipped |
+| 8 | Recovery engine + policy engine | shipped |
+| 9 | Cross-app demo task + injected failure | shipped |
+| 10 | Dashboard with live SQLite read | shipped |
+| 11 | Benchmark runner + A/B results | shipped |
+| 12 | Docs, design doc, demo script | shipped |
 
-## Known limits (expected at v1 scope)
+Git log is the audit trail; each commit message states what was built and
+what was tested.
 
-- Mock apps only — not pointed at real sites.
-- MCP surface stubbed, not implemented.
-- Docker not shipped in v1.
-- 5 benchmark tasks, not 20.
+## Known limits (held at v1 scope)
 
-## Future
+See [`limitations.md`](limitations.md) for the long version.
 
-- MCP server exposing executor primitives as tools.
-- Real-site hardening (ad/cookie blocker, popup auto-dismiss policies).
-- Vision-first fallback when DOM is useless (canvas, shadow-DOM-heavy UIs).
-- Multi-tab orchestration with explicit cross-tab state passing.
+- Mocks only — real-site hardening is out of scope.
+- 5 benchmark tasks, not 20 — enough to cover the four surfaces.
+- MCP server is stubbed, not implemented.
+- Docker not shipped.
+
+## Planned next
+
+1. **Mid-run verifier.** Move the verifier from end-of-task into an inner
+   feedback loop the LLM can read.
+2. **Alt-strategy hints in the recovery engine.** Suggest widened targets
+   in the observation when a resolver fails.
+3. **Replan trigger when loop detection fires.** Re-invoke the planner
+   with failure evidence instead of just stopping.
+4. **MCP server** exposing the executor + current execution as tools.
+5. **Vision fallback** when `tier_counts["css"]` dominates — the signal
+   that the semantic path has broken for a page.

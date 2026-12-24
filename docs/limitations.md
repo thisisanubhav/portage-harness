@@ -1,0 +1,87 @@
+# Known limitations
+
+This is a working single-machine harness, not a production-ready platform.
+Being honest about what it doesn't do is part of the pitch.
+
+## Scope limits intentional at v1
+
+- **Mocks only.** The 3 mock apps are deterministic, server-rendered HTML
+  with accessibility-first markup. Real sites are noisier: ad frames,
+  cookie banners, shadow DOM, canvas, auth. Each would need a targeted
+  primitive.
+- **5 tasks, not 20.** The 20-task spec would stretch surface area
+  without changing the claim. The 5 tasks exercise single-app, cross-app,
+  chaos (popup), and the honesty test.
+- **MCP server surface is stubbed.** Scaffold exists; tools are not
+  implemented. A 1–2 day follow-up, not a blocker.
+- **Docker not shipped.** The one-command script handles local dev.
+- **No scheduled/background runs.** Executions are human-initiated via
+  CLI or (later) via a dashboard button.
+
+## Behavioural limits worth naming
+
+- **Verifier runs only after `done`.** A mid-run verifier that could tell
+  the LLM "your last step's evidence looks wrong" is a real improvement
+  and is on the next-steps list.
+- **Recovery engine does not synthesize.** On a failure it retries the
+  same action; the LLM gets to try a different approach on the next step.
+  A bad LLM in a loop is caught by loop detection, not creative retry.
+- **Model judge is model-quality-dependent.** It's explicitly a secondary
+  signal. Confidence drops to `medium` when it disagrees with the
+  deterministic verifier; the deterministic result always wins. On a
+  model that hallucinates verification it would be loud but harmless.
+- **Semantic resolver weakness is logged, not corrected.** When `css`
+  wins, the dashboard shows red tier bars. Nothing automatically falls
+  back to vision or asks the LLM to try again with a different target.
+- **Resume replays the LLM, not the browser.** When an execution
+  resumes, the browser is re-navigated to the checkpoint URL. Any
+  in-flight typed-but-unsaved state is gone — which is correct, because
+  the oracle sees server state only. But it means a resumed run may
+  issue one extra re-observe step before the LLM realises it's past the
+  work.
+
+## Reliability limits
+
+- **Playwright timeouts are page-level, not action-level.** The executor
+  uses a 5s default timeout. Pages that take longer than that look like
+  failures. Chaos tests that stall 200ms work; a 10s hang would need a
+  bigger timeout config per task.
+- **No concurrent executions.** The current runtime is single-executor.
+  Running 50 tasks at once requires a queue + worker shape we don't
+  have.
+- **SQLite write throughput is enough for one developer's benchmarks.**
+  Production volume wants Postgres.
+- **The policy engine's consequential-name markers are English
+  substrings.** An agent on a non-English site would bypass them. A
+  real policy for a real site would be a allowlist of specific accessible
+  names, not a fuzzy marker list.
+
+## Security caveats
+
+- **No sandboxing.** Playwright uses the host Chromium. For hostile
+  inputs, this would need a container + a non-root user + network egress
+  controls.
+- **Secret redaction is pattern-based.** Pattern-based redaction has
+  false negatives (unusual key formats) and false positives (long
+  opaque strings that aren't secrets). It is a telemetry safety net,
+  not a vault.
+- **No prompt-injection defence beyond the policy engine.** A hostile
+  page could try to steer the LLM. The best the harness does today is
+  refuse off-site navigation and gate consequential actions. A real
+  deployment would want content-side defences too.
+
+## What this means for a real deployment
+
+If you took Portage and pointed it at a production site, the two things
+that would bite first are:
+
+1. The semantic resolver's `role+name` tier would stop winning so
+   dominantly — real pages have weaker accessibility markup. The `css`
+   escape-hatch share would rise, and you'd want a vision fallback.
+2. The policy engine's consequential-name list would need per-site
+   tuning. You'd curate `allow_hosts` and `consequential_name_markers`
+   from a real inventory, not a hunch.
+
+Neither is architectural rework; both are tuning. The components that
+would stay intact are the verifier, the checkpoint/resume path, the
+budget enforcement, and the oracle/verifier wall for benchmarking.
