@@ -1,0 +1,63 @@
+{% extends "_base.html" %}
+{% block title %}Calendar · Mock Workspace{% endblock %}
+{% block content %}
+<h1>Calendar</h1>
+<p class="muted">{{ events|length }} events scheduled.</p>
+
+<form method="post" action="/calendar/events" class="card" aria-label="New event">
+  <h2 style="margin-top:0">New event</h2>
+  <div class="row">
+    <div>
+      <label for="title">Title</label>
+      <input id="title" name="title" type="text" required aria-label="Event title" />
+    </div>
+    <div>
+      <label for="attendee">Attendee email</label>
+      <input id="attendee" name="attendee_email" type="email" required aria-label="Attendee email" />
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px;">
+    <div>
+      <label for="date">Date</label>
+      <input id="date" name="date" type="date" required aria-label="Event date" />
+    </div>
+    <div>
+      <label for="time">Time</label>
+      <input id="time" name="time" type="time" value="09:00" required aria-label="Event time" />
+    </div>
+  </div>
+  <div style="margin-top:12px;">
+    <label for="notes">Notes</label>
+    <textarea id="notes" name="notes" aria-label="Event notes"></textarea>
+  </div>
+  <div style="margin-top: 12px;">
+    <button type="submit" class="primary" aria-label="Create event">Create event</button>
+  </div>
+</form>
+
+<h2>Upcoming</h2>
+{% if events %}
+<table aria-label="Scheduled events">
+  <thead>
+    <tr>
+      <th scope="col">Date</th>
+      <th scope="col">Time</th>
+      <th scope="col">Title</th>
+      <th scope="col">Attendee</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in events %}
+    <tr>
+      <td>{{ e.date }}</td>
+      <td>{{ e.time }}</td>
+      <td>{{ e.title }}</td>
+      <td>{{ e.attendee_email }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No events yet.</p>
+{% endif %}
+{% endblock %}

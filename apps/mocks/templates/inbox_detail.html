@@ -1,0 +1,37 @@
+{% extends "_base.html" %}
+{% block title %}{{ ticket.subject }} · Inbox{% endblock %}
+{% block content %}
+<p class="muted"><a href="/inbox">← Back to inbox</a></p>
+<h1>{{ ticket.subject }}</h1>
+<dl class="meta-grid">
+  <dt>From</dt><dd>{{ ticket.customer_email }}</dd>
+  <dt>Priority</dt><dd><span class="badge badge-priority-{{ ticket.priority }}">{{ ticket.priority }}</span></dd>
+  <dt>Status</dt><dd><span class="badge badge-status-{{ ticket.status }}">{{ ticket.status }}</span></dd>
+  <dt>Received</dt><dd class="muted">{{ ticket.received_at[:10] }}</dd>
+  <dt>Ticket ID</dt><dd class="muted">{{ ticket.id }}</dd>
+</dl>
+
+<h2>Message</h2>
+<div class="ticket-body">{{ ticket.body }}</div>
+
+<form method="post" action="/inbox/{{ ticket.id }}/draft" class="card" aria-label="Reply draft">
+  <label for="{{ draft_field_id }}">Draft reply</label>
+  <textarea
+    id="{{ draft_field_id }}"
+    name="draft"
+    placeholder="Compose a reply to {{ ticket.customer_email }}…"
+    aria-label="Draft reply"
+  >{{ ticket.draft_reply or '' }}</textarea>
+  <div style="margin-top: 12px; display: flex; gap: 10px; align-items: center;">
+    <button
+      type="submit"
+      class="primary {{ save_button_class }}"
+      id="{{ save_button_id }}"
+      aria-label="Save draft"
+    >{{ save_button_label }}</button>
+    {% if ticket.draft_reply %}
+      <span class="muted">Draft saved.</span>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

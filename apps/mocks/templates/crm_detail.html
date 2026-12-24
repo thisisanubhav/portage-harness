@@ -1,0 +1,14 @@
+{% extends "_base.html" %}
+{% block title %}{{ customer.name }} · CRM{% endblock %}
+{% block content %}
+<p class="muted"><a href="/crm">← Back to CRM</a></p>
+<h1>{{ customer.name }}</h1>
+<dl class="meta-grid">
+  <dt>Email</dt><dd>{{ customer.email }}</dd>
+  <dt>Company</dt><dd>{{ customer.company }}</dd>
+  <dt>Tier</dt><dd><span class="badge badge-tier-{{ customer.tier }}">{{ customer.tier }}</span></dd>
+  <dt>Customer ID</dt><dd class="muted">{{ customer.id }}</dd>
+</dl>
+<h2>Notes</h2>
+<p>{{ customer.notes }}</p>
+{% endblock %}

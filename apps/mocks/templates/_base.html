@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Mock Workspace{% endblock %}</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #0b0d10;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #111827;
+      --accent-fg: #ffffff;
+      --row-hover: #f3f4f6;
+      --urgent: #b91c1c;
+      --high: #c2410c;
+      --normal: #1f2937;
+      --low: #6b7280;
+      --tier-enterprise: #1d4ed8;
+      --tier-pro: #0f766e;
+      --tier-free: #6b7280;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--fg); background: var(--bg); font-size: 14px; line-height: 1.5;
+    }
+    header.topbar {
+      display: flex; align-items: center; gap: 24px;
+      padding: 12px 20px; border-bottom: 1px solid var(--border);
+    }
+    header.topbar .brand { font-weight: 600; letter-spacing: -0.01em; }
+    header.topbar nav a {
+      color: var(--fg); text-decoration: none; margin-right: 16px; font-size: 13px;
+    }
+    header.topbar nav a[aria-current="page"] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    main { max-width: 1120px; margin: 0 auto; padding: 24px 20px; }
+    h1 { font-size: 20px; margin: 0 0 16px 0; letter-spacing: -0.01em; }
+    h2 { font-size: 16px; margin: 20px 0 8px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:hover { background: var(--row-hover); }
+    tbody td { padding: 10px; vertical-align: top; }
+    a.row-link { color: var(--fg); text-decoration: none; }
+    a.row-link:hover { text-decoration: underline; }
+    .badge {
+      display: inline-block; font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .badge-priority-urgent { background: #fee2e2; color: var(--urgent); }
+    .badge-priority-high { background: #ffedd5; color: var(--high); }
+    .badge-priority-normal { background: #f3f4f6; color: var(--normal); }
+    .badge-priority-low { background: #f9fafb; color: var(--low); }
+    .badge-tier-enterprise { background: #dbeafe; color: var(--tier-enterprise); }
+    .badge-tier-pro { background: #ccfbf1; color: var(--tier-pro); }
+    .badge-tier-free { background: #f3f4f6; color: var(--tier-free); }
+    .badge-status-open { background: #f3f4f6; color: var(--normal); }
+    .badge-status-replied { background: #dcfce7; color: #166534; }
+    .badge-status-closed { background: #f9fafb; color: var(--muted); }
+    form.card {
+      border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+      margin-top: 16px; background: #fafafa;
+    }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="date"], input[type="time"], textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font: inherit; background: #fff;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    .row { display: flex; gap: 12px; }
+    .row > * { flex: 1; }
+    button.primary {
+      background: var(--accent); color: var(--accent-fg); border: none; padding: 8px 14px;
+      border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer;
+    }
+    button.primary:hover { opacity: 0.9; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .ticket-body { white-space: pre-wrap; margin: 8px 0 16px 0; }
+    .flash {
+      border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46;
+      padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; font-size: 13px;
+    }
+    .popup-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex;
+      align-items: center; justify-content: center; z-index: 50;
+    }
+    .popup-card {
+      background: #fff; padding: 20px 24px; border-radius: 10px; max-width: 420px;
+      border: 1px solid var(--border);
+    }
+    .meta-grid { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; }
+    .meta-grid dt { color: var(--muted); }
+    .meta-grid dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand">Mock Workspace</div>
+    <nav aria-label="Primary">
+      <a href="/inbox" {% if active == 'inbox' %}aria-current="page"{% endif %}>Inbox</a>
+      <a href="/crm" {% if active == 'crm' %}aria-current="page"{% endif %}>CRM</a>
+      <a href="/calendar" {% if active == 'calendar' %}aria-current="page"{% endif %}>Calendar</a>
+    </nav>
+  </header>
+  <main>
+    {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% if chaos.popup and show_popup %}
+    <div class="popup-backdrop" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+      <div class="popup-card">
+        <h2 id="popup-title" style="margin:0 0 8px 0">Heads up</h2>
+        <p class="muted" style="margin:0 0 12px 0">
+          We’re running maintenance on the EU region. You can keep working.
+        </p>
+        <form method="post" action="/__dismiss_popup" style="margin:0">
+          <input type="hidden" name="next" value="{{ request.url.path }}" />
+          <button class="primary" type="submit" aria-label="Dismiss notice">Got it</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+</body>
+</html>

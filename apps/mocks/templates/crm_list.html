@@ -1,0 +1,30 @@
+{% extends "_base.html" %}
+{% block title %}CRM · Mock Workspace{% endblock %}
+{% block content %}
+<h1>Customers</h1>
+<p class="muted">{{ customers|length }} records.</p>
+<form method="get" action="/crm" style="margin-bottom:12px;" role="search">
+  <label for="q" style="display:inline;margin-right:8px;">Search</label>
+  <input id="q" name="q" type="text" value="{{ q or '' }}" placeholder="Name, email, or company" style="max-width: 320px; display:inline-block;" aria-label="Search customers" />
+</form>
+<table aria-label="Customer records">
+  <thead>
+    <tr>
+      <th scope="col">Name</th>
+      <th scope="col">Email</th>
+      <th scope="col">Company</th>
+      <th scope="col">Tier</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in customers %}
+    <tr>
+      <td><a class="row-link" href="/crm/{{ c.id }}" aria-label="Open customer {{ c.name }}">{{ c.name }}</a></td>
+      <td>{{ c.email }}</td>
+      <td>{{ c.company }}</td>
+      <td><span class="badge badge-tier-{{ c.tier }}">{{ c.tier }}</span></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

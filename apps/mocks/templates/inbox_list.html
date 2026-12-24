@@ -1,0 +1,30 @@
+{% extends "_base.html" %}
+{% block title %}Inbox · Mock Workspace{% endblock %}
+{% block content %}
+<h1>Inbox</h1>
+<p class="muted">{{ tickets|length }} tickets.</p>
+<table aria-label="Support tickets">
+  <thead>
+    <tr>
+      <th scope="col">Priority</th>
+      <th scope="col">Customer</th>
+      <th scope="col">Subject</th>
+      <th scope="col">Status</th>
+      <th scope="col">Received</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in tickets %}
+    <tr>
+      <td><span class="badge badge-priority-{{ t.priority }}">{{ t.priority }}</span></td>
+      <td>{{ t.customer_email }}</td>
+      <td>
+        <a class="row-link" href="/inbox/{{ t.id }}" aria-label="Open ticket {{ t.subject }}">{{ t.subject }}</a>
+      </td>
+      <td><span class="badge badge-status-{{ t.status }}">{{ t.status }}</span></td>
+      <td class="muted">{{ t.received_at[:10] }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

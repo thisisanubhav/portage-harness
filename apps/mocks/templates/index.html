@@ -1,0 +1,17 @@
+{% extends "_base.html" %}
+{% block title %}Mock Workspace{% endblock %}
+{% block content %}
+<h1>Mock Workspace</h1>
+<p class="muted">A deterministic sandbox with three apps. State resets through <code>/__reset</code>.</p>
+<ul>
+  <li><a href="/inbox">Inbox</a> — tickets to triage and reply to</li>
+  <li><a href="/crm">CRM</a> — read-only customer records</li>
+  <li><a href="/calendar">Calendar</a> — create follow-up events</li>
+</ul>
+<h2>Oracle endpoints</h2>
+<ul class="muted">
+  <li><code>GET /__state</code> — ground-truth snapshot (oracle only)</li>
+  <li><code>POST /__chaos</code> — toggle fault injection</li>
+  <li><code>POST /__reset</code> — reset state</li>
+</ul>
+{% endblock %}
