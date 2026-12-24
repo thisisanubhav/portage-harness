@@ -200,3 +200,69 @@ async def test_list_executions_most_recent_first(reset_mock: str, store: MemoryS
     assert len(rows) == 3
     # Newest first
     assert rows[0].created_at >= rows[1].created_at >= rows[2].created_at
+
+
+@pytest.mark.asyncio
+async def test_resume_names_targets_beyond_the_verbatim_history_window(
+    reset_mock: str, store: MemoryStore
+) -> None:
+    """Prior actions must stay identifiable past format_history's 6-entry window.
+
+    format_history keeps only the last 6 entries verbatim and compresses older
+    ones to their "short" line. If "short" omitted the accessible name, a
+    resumed agent on a long task would see a wall of bare `click -> ok` and
+    could not tell WHICH ticket it had already drafted — which is exactly the
+    case where redoing consequential work does damage.
+
+    This drives >6 steps before the interrupt so at least one consequential
+    action falls OUTSIDE the verbatim window, then asserts its target name is
+    still in the resumed prompt.
+    """
+    task = build_t01(reset_mock)
+
+    # 8 actions, none of them `done`, so the run ends on max_steps. The early
+    # ones (including the save-draft click) will be pushed out of the verbatim
+    # window by the later no-op waits.
+    first_half = [
+        json.dumps({"kind": "click", "target": {"role": "link", "name": "Shipments stuck"}}),
+        json.dumps({"kind": "type", "target": {"role": "textbox", "name": "Draft reply"},
+                    "text": "Hi Priya — ETA 15 minutes.", "clear": True}),
+        json.dumps({"kind": "click", "target": {"role": "button", "name": "Save draft"}}),
+        *[json.dumps({"kind": "wait", "ms": 1}) for _ in range(5)],
+    ]
+    p1 = ScriptedProvider(first_half)
+    async with BrowserExecutor(headless=True) as ex:
+        runtime = AgentRuntime(
+            provider=p1, executor=ex,
+            config=RuntimeConfig(max_steps=len(first_half)),
+            store=store,
+        )
+        rec1 = await runtime.run(await make_plan(task))
+    assert rec1.reason == "max_steps"
+    assert _fetch_state(reset_mock)["counts"]["drafts"] == 1
+
+    steps = await store.list_steps(rec1.execution_id)
+    assert len(steps) == 8
+    # The save-draft click is step 2 of 8 — with 8 prior entries plus the
+    # "resumed" marker, it is comfortably outside the last-6 verbatim window.
+
+    p2 = ScriptedProvider([json.dumps({"kind": "done", "summary": "Already saved."})])
+    async with BrowserExecutor(headless=True) as ex:
+        runtime = AgentRuntime(
+            provider=p2, executor=ex,
+            config=RuntimeConfig(max_steps=5),
+            store=store,
+        )
+        rec2 = await runtime.run(await make_plan(task), resume_execution_id=rec1.execution_id)
+
+    assert rec2.success
+    first_prompt = p2.calls[0][-1].content
+
+    # The compressed line for the save-draft click must still name its target.
+    assert "Save draft" in first_prompt, (
+        "a consequential action outside the verbatim window lost its target name"
+    )
+    assert "'Shipments stuck'" in first_prompt or "Shipments stuck" in first_prompt
+    assert "already happened" in first_prompt.lower()
+    # And still exactly one draft.
+    assert _fetch_state(reset_mock)["counts"]["drafts"] == 1

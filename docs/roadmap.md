@@ -25,7 +25,7 @@ what was tested.
 See [`limitations.md`](limitations.md) for the long version.
 
 - Mocks only — real-site hardening is out of scope.
-- 5 benchmark tasks, not 20 — enough to cover the four surfaces.
+- 6 benchmark tasks, not 20 — enough to cover the five surfaces.
 - MCP server is stubbed, not implemented.
 - Docker not shipped.
 

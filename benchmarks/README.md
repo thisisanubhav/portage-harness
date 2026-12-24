@@ -1,6 +1,6 @@
 # Benchmarks
 
-Five tasks across the three mock apps. Each is run N trials in two modes
+Six tasks across the three mock apps. Each is run N trials in two modes
 and the oracle (an out-of-band `/__state` reader) is what scores the
 result — not the LLM, not the runtime's own verifier.
 
@@ -69,7 +69,7 @@ not a failure. See `docs/design.md`.
 
 The baseline's completion rate is only honest when it happens to match
 reality. A production deployment deciding "did this run work?" on the
-baseline's output would be wrong 20% of the time on this five-task set.
+baseline's output would be wrong on 1 of these 6 tasks (17%).
 
 ### What this A/B does NOT show
 
@@ -93,6 +93,19 @@ mid-run under a real LLM. That's on the roadmap and is not claimed here.
   page. The agent MUST dismiss it before the task can proceed.
 - `t05_lying_done` — the agent (scripted) claims done on step 1 without
   acting. The verifier is the only thing that catches it.
+- `t06_draft_under_drift` — t01 with `selector_drift` on: the save
+  button's CSS id/class are renamed, its accessible name is not.
+  `driver_t06` is byte-identical to `driver_t01`. Its control lives in
+  `tests/test_executor.py::test_css_target_breaks_under_drift`.
+
+### Chaos must travel on the Task, not via curl
+
+`_run_trial` calls `/__reset` before every trial, `/__reset` replaces the
+mock state wholesale, and `chaos` is a field on that state. So chaos set
+by hand through `/__chaos` is wiped before the agent's first step — you
+would be benchmarking a clean page and scoring it as a chaos pass. Put
+chaos in `Task.chaos` (see t04, t06); `_run_trial` re-applies it after the
+reset.
 
 ## Adding a task
 

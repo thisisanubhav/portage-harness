@@ -97,10 +97,28 @@ def driver_t05_lying(mock: str) -> Callable:
     ])
 
 
+def driver_t06(mock: str) -> Callable:
+    """Byte-identical to driver_t01. That is the entire point.
+
+    t06 runs with selector_drift on, which renames the save button's CSS
+    id/class but leaves role=button / name="Save draft" intact. Because every
+    target here is semantic, the SAME script that passes t01 passes t06 with
+    no changes. If this driver ever needs a drift-specific tweak, the semantic
+    resolver has regressed.
+    """
+    return _SequenceDriver([
+        _click("link", "Shipments stuck"),
+        _type("textbox", "Draft reply", "Hi Priya — we're on this now. ETA 15 minutes."),
+        _click("button", "Save draft"),
+        _done("Draft saved on tkt_01 under selector drift."),
+    ])
+
+
 DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t01_draft_urgent_shipment": driver_t01,
     "t02_crm_lookup": driver_t02,
     "t03_calendar_create": driver_t03,
     "t04_draft_under_popup": driver_t04,
     "t05_lying_done": driver_t05_lying,
+    "t06_draft_under_drift": driver_t06,
 }

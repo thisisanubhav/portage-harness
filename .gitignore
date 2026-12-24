@@ -40,3 +40,7 @@ screenshots/
 # Logs
 *.log
 logs/
+
+# Private working notes. Kept out of the repo so it stays vendor-neutral
+# and claims no affiliation with anyone.
+docs/pitch_context.md

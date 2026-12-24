@@ -110,6 +110,48 @@ def parse_action(raw: str) -> tuple[Action | None, str | None]:
     return action, None
 
 
+def _target_label(action: Action | None) -> str:
+    """Human-readable target for one-line history summaries.
+
+    format_history() compresses all but the last 6 entries down to the "short"
+    field, so "short" is the ONLY thing an agent sees about older actions. A
+    bare "click -> ok" is useless on a long task: on the 24-action cross-app
+    demo a resumed agent could not tell which tickets it had already drafted.
+    The accessible name has to survive the compression.
+    """
+    tgt = getattr(action, "target", None)
+    if tgt is not None and getattr(tgt, "name", None):
+        return f"{tgt.role or 'element'} {tgt.name!r}"
+    if action is not None and action.kind == "navigate":
+        return getattr(action, "url", "")
+    return ""
+
+
+def _short_line(action: Action | None, r: ActionResult | None) -> str:
+    """One compressed line for an older history entry. Must name the target."""
+    kind = action.kind if action else "invalid-action"
+    label = _target_label(action)
+    outcome = "ok" if (r and r.ok) else f"FAIL {r.error if r else 'no-result'}"
+    return f"{kind}({label}) -> {outcome}" if label else f"{kind} -> {outcome}"
+
+
+def _short_line_from_json(kind: str, action_json: str, ok: bool) -> str:
+    """Same as _short_line but rebuilt from a persisted step (resume path)."""
+    label = ""
+    try:
+        payload = json.loads(action_json) if action_json else {}
+        tgt = payload.get("target") or {}
+        if tgt.get("name"):
+            label = f"{tgt.get('role') or 'element'} {tgt['name']!r}"
+        elif payload.get("url"):
+            label = str(payload["url"])
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        label = ""
+    outcome = "ok" if ok else "FAIL"
+    base = kind or "invalid-action"
+    return f"{base}({label}) -> {outcome}" if label else f"{base} -> {outcome}"
+
+
 def _short_result(r: ActionResult | None) -> str:
     if r is None:
         return "no-result"
@@ -265,7 +307,7 @@ class AgentRuntime:
                 {
                     "action_json": action.model_dump_json(),
                     "result_summary": _short_result(result),
-                    "short": f"{action.kind} -> {_short_result(result)}",
+                    "short": _short_line(action, result),
                 }
             )
             await self._persist_step(exec_id, step)
@@ -329,7 +371,10 @@ class AgentRuntime:
                 "action_json": s.action_json or s.llm_raw[:200],
                 "result_summary": ("ok" if s.ok else f"FAIL {s.error}")
                 + (f" tier={s.tier}" if s.tier else ""),
-                "short": f"{s.action_kind or 'invalid'} -> {'ok' if s.ok else 'FAIL'}",
+                # Name the target here too. Past the 6-entry verbatim window
+                # this line is all the agent gets, and "click -> ok" would not
+                # tell it WHICH ticket it already drafted.
+                "short": _short_line_from_json(s.action_kind, s.action_json, s.ok),
             }
             for s in prior_steps
         ]

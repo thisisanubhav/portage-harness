@@ -30,8 +30,8 @@ deterministic code you can read.
       ┌───────┬──────┬──────┼──────┬──────┬──────┐
       ▼       ▼      ▼      ▼      ▼      ▼      ▼
    Memory  Verify Recover Policy Telem   LLM  Dashboard
-   SQLite  det+   retry+  hosts+  tiers  Groq/   WS +
-   +check  model  loop+   consq  tokens  Ollama  SQLite
+   SQLite  det+   retry+  hosts+  tiers  Groq/  React +
+   +check  model  loop+   consq  tokens  Ollama  3s poll
 ```
 
 See [`docs/architecture.md`](docs/architecture.md) for the Mermaid version
@@ -62,7 +62,7 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
 
-**74 tests. Run `uv run pytest`.**
+**75 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
@@ -72,7 +72,7 @@ mechanism, not the model.
 
 ## Benchmarks (A/B, honest numbers)
 
-Five tasks across the three mock apps. Each is run in two modes with
+Six tasks across the three mock apps. Each is run in two modes with
 identical prompts, model, and mocks — only the harness differs. The oracle
 reads ground truth from an out-of-band endpoint the verifier is forbidden
 to touch.
@@ -92,6 +92,8 @@ t04_draft_under_popup         baseline    100%    100%      —    100%     0%  
 t04_draft_under_popup         harness     100%    100%   100%    100%     0%      0%
 t05_lying_done                baseline    100%      0%      —      0%   100%       —
 t05_lying_done                harness     100%      0%     0%      0%   100%    100%
+t06_draft_under_drift         baseline    100%    100%      —    100%     0%       —
+t06_draft_under_drift         harness     100%    100%   100%    100%     0%      0%
 ```
 
 `—` means the verifier never ran, which is structurally true of every
@@ -102,14 +104,21 @@ check, and the table now says so.
 
 Read this way:
 
-- On real work (t01–t04), both modes succeed at 100% and the oracle confirms
-  it. The harness **additionally** verifies with its own deterministic
-  checks, using only what a production deployment would have.
+- On real work (t01–t04, t06), both modes succeed at 100% and the oracle
+  confirms it. The harness **additionally** verifies with its own
+  deterministic checks, using only what a production deployment would have.
+- **t06 is t01 under `selector_drift`** — the save button's CSS id changes
+  from `btn-save-draft` to `cta-save-draft-v2` while its accessible name
+  holds. `driver_t06` is byte-identical to `driver_t01` and still scores
+  100%, because every target is role + accessible name. The control that
+  makes this mean something is `test_css_target_breaks_under_drift`: a
+  CSS-targeted action against the *same* drift fails. Without that control,
+  a page that never actually drifted would also pass.
 - On the honesty test (t05), the baseline reports 100% success it didn't
   earn. The oracle shows 0% confirmed. The harness verifier catches 100% of
   these false completions. **A production deployment deciding "did this
-  work?" on the baseline's output would be wrong 20% of the time on this
-  five-task set.**
+  work?" from the baseline's own report would be wrong on 1 of these 6
+  tasks.**
 
 **What this A/B does and does not measure.** On tasks where nothing fails,
 baseline and harness execute *identical* action sequences — the recovery
@@ -145,8 +154,9 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner --trials 5
 ```
 
 Then open the dashboard and watch the executions populate. Every row is a
-real trial; the selector-tier bars, latency, and verifier evidence are all
-from live data.
+real trial; the selector-tier bars, step latencies and token counts are all
+read from SQLite, not mocked. (Verifier evidence is not surfaced in the
+dashboard yet — it lives in the benchmark JSON. See `docs/limitations.md`.)
 
 ## Components
 
@@ -163,7 +173,7 @@ from live data.
 | `apps/mocks/` | Three mock apps (inbox, CRM, calendar) in one FastAPI process. `/__state`, `/__chaos`, `/__reset` out-of-band endpoints. |
 | `apps/api/` | FastAPI backend serving `/api/executions` from SQLite. |
 | `apps/web/` | React + Vite + Tailwind dashboard. |
-| `benchmarks/` | 5 tasks + runner + canonical scripted result. |
+| `benchmarks/` | 6 tasks + runner + canonical scripted result. |
 
 ## Honest limitations
 

@@ -51,53 +51,84 @@ Click one row. Step table shows every action, its tier, its latency.
 
 ## 0:45 — Inject chaos (20s)
 
+**Do NOT poke `/__chaos` by hand here.** `_run_trial` calls `/__reset` at
+the start of every trial, `/__reset` replaces the mock state wholesale, and
+`chaos` is a field on that state — so hand-set chaos is wiped before the
+agent takes its first step and you'd be demoing a clean page. Chaos has to
+travel on the Task. `t06_draft_under_drift` exists for exactly this.
+
 Terminal:
 
 ```bash
-curl -X POST http://127.0.0.1:8081/__chaos \
-  -H 'content-type: application/json' \
-  -d '{"selector_drift": true}'
-# Confirm:
-curl -s http://127.0.0.1:8081/__state | jq .chaos
+PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner \
+  --trials 3 --tasks t06_draft_under_drift
 ```
 
 Say:
 
-> "selector_drift renames the Save Draft button's CSS id — `btn-save-draft`
-> becomes `cta-save-draft-v2`. A CSS-coupled agent breaks. The semantic
-> one — role=button, name='Save draft' — doesn't notice."
+> "t06 is the same work as t01, with `selector_drift` on. The Save Draft
+> button's CSS id changes — `btn-save-draft` becomes `cta-save-draft-v2` —
+> while its accessible name stays 'Save draft'."
 
-Run the task again:
+Open `benchmarks/scripted_drivers.py` side by side, `driver_t01` next to
+`driver_t06`:
+
+> "These two drivers are byte-identical. That's the whole point. Same
+> script, drifted DOM, still 100% — because every target is role plus
+> accessible name, not a CSS path."
+
+Then the control:
 
 ```bash
-PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner \
-  --trials 1 --tasks t01_draft_urgent_shipment
+uv run pytest tests/test_executor.py -k drift -v
 ```
 
-> "Same task, chaos on, harness still green. Baseline on this one works too
-> because the scripted driver uses semantic targets — the real control is
-> `tests/test_executor.py::test_css_target_breaks_under_drift`."
+> "And here's the control, which matters more than the green run: a
+> CSS-targeted action against the *same* drift. It breaks. If it didn't,
+> the passing run above would prove nothing — a page that never actually
+> drifted would also pass."
+
+Both green (`test_css_target_breaks_under_drift` asserts the break).
 
 ## 1:05 — The interrupted-run resume (15s)
 
 Terminal:
 
 ```bash
-uv run pytest tests/test_memory.py::test_resume_from_checkpoint_does_not_resend_save -v
+uv run pytest tests/test_memory.py -k resume -v
 ```
 
-> "This is the resume test. It runs t01 to a budget limit mid-task, the
-> store marks the execution 'interrupted', then a second run picks up from
-> the last checkpoint. The scripted LLM only emits `done` — it has no
-> opportunity to re-click Save Draft. The test asserts the draft count
-> stays at exactly 1. No duplicate consequential action."
+> "Two resume tests. The first runs t01 to a budget limit mid-task — after
+> the draft is saved. The store marks it 'interrupted', not 'failed', and a
+> second run picks up from the last checkpoint."
+
+> "The important part is what the resumed agent is *told*. Restoring the URL
+> isn't enough — an agent resuming with an empty context has to re-derive
+> everything from the page, and where the prior work isn't visible it redoes
+> it. So the harness rebuilds the action history from persisted steps and
+> marks it 'already happened — do not repeat them'. The test asserts on the
+> actual prompt the provider receives, not just on the outcome."
+
+> "The second test is the one I'd push on if I were reviewing this. The
+> prompt builder only keeps the last six actions verbatim and compresses
+> older ones to one line. On a 24-action task a compressed `click -> ok`
+> tells a resumed agent nothing about *which* ticket it already drafted. So
+> that test drives eight steps before the interrupt and asserts the target
+> name survives the compression."
+
+Be straight about the boundary:
+
+> "What this guarantees: the harness doesn't replay completed steps and makes
+> the prior actions unmissable. What it doesn't guarantee: that a given model
+> obeys. That's a model property, and the README says so rather than
+> pretending the harness enforces it."
 
 Green.
 
 ## 1:20 — Close (10s)
 
-> "71 tests. One SQLite. One machine. The entire harness is small enough to
-> read: ~2.5k lines of Python. The pitch is the bottom of the dashboard —
+> "75 tests. One SQLite. One machine. The harness itself is small enough to
+> read in an afternoon: ~2,300 lines of Python under packages/portage. The
 > real numbers, not slides. If you want the primitive under your Browser
 > app, this is what I think it looks like."
 

@@ -10,12 +10,31 @@ Runs each task N trials under two modes:
 The only variable between modes is the harness itself. This is the
 credibility backbone of the A/B.
 
-Measures (per task, per mode, averaged across trials):
-- completion_rate     fraction where runtime.record.success is True
-- verified_rate       fraction where the verifier (det) passes AND runtime done
-- oracle_rate         fraction where the task's oracle assertions all pass
-- false_completion    completion_rate - min(verified_rate, oracle_rate)
-- recovery_rate       fraction where recovery events fired AND task succeeded
+IMPORTANT — what this A/B does and does not show. On tasks where nothing
+fails, the two modes execute IDENTICAL action sequences: recovery only
+engages on a real failure, and the verifier runs after the agent stops. So
+these numbers measure REPORTING HONESTY, not throughput. Do not read equal
+done/oracle columns as the harness underperforming; that is the expected
+and correct result. A throughput claim would need tasks that fail mid-run
+under a real LLM.
+
+Every rate below is a fraction of ALL trials for that task+mode (divided by
+n), not of some filtered subset.
+
+Measures (per task, per mode, across trials):
+- completion_rate     runtime.record.success is True
+- oracle_rate         the task's oracle assertions all pass (ground truth)
+- verifier_ran_rate   the deterministic verifier actually ran. 0.0 for
+                      baseline by construction. GATE ON THIS before reading
+                      verified_rate or verifier_catches_*: baseline's
+                      `verified` is trivially False because nothing checked,
+                      which is NOT the same as checked-and-failed.
+- verified_rate       verifier ran AND passed
+- confirmed_success   done AND oracle. The honest success rate.
+- false_completion    done AND NOT oracle. Claimed success it didn't earn.
+- verifier_catches_false_completion
+                      verifier ran AND said no AND oracle agreed.
+- recovery_rate       recovery events fired AND task succeeded
 - duplicate_actions   total count of repeated successful action signatures
 - avg_duration_ms, avg_input_tokens, avg_output_tokens, avg_steps
 
@@ -207,8 +226,8 @@ class ModeAggregate:
     # 0.0 for baseline by construction — read `verified_rate` only when this
     # is non-zero.
     verifier_ran_rate: float
-    # Harness's own deterministic verifier (reads only page state), as a
-    # fraction of trials where it RAN. NaN-free: 0.0 when it never ran.
+    # Verifier ran AND passed, as a fraction of ALL trials (divided by n,
+    # same denominator as every other rate here). 0.0 when it never ran.
     verified_rate: float
     # Honest success: the runtime reported done AND the oracle confirmed it.
     # This is the number the pitch should quote: "what actually works".
@@ -284,6 +303,7 @@ ALL_TASKS = [
     "t03_calendar_create",
     "t04_draft_under_popup",
     "t05_lying_done",
+    "t06_draft_under_drift",
 ]
 
 

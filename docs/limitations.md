@@ -9,11 +9,17 @@ Being honest about what it doesn't do is part of the pitch.
   with accessibility-first markup. Real sites are noisier: ad frames,
   cookie banners, shadow DOM, canvas, auth. Each would need a targeted
   primitive.
-- **5 tasks, not 20.** The 20-task spec would stretch surface area
-  without changing the claim. The 5 tasks exercise single-app, cross-app,
-  chaos (popup), and the honesty test.
-- **MCP server surface is stubbed.** Scaffold exists; tools are not
-  implemented. A 1–2 day follow-up, not a blocker.
+- **6 tasks, not 20.** The 20-task spec would stretch surface area
+  without changing the claim. The 6 tasks exercise single-app, cross-app,
+  popup chaos, selector drift, and the honesty test.
+- **There is no MCP server.** Not stubbed, not scaffolded — absent. It's
+  on the roadmap and `grep -ri mcp packages apps` returns nothing, which
+  is the honest state. A 1–2 day follow-up, not a blocker.
+- **The dashboard does not show verifier evidence.** Executions, steps,
+  tiers, latency and tokens are persisted and rendered; verification
+  results are not in the schema and appear only in the benchmark JSON.
+- **The dashboard polls every 3s; there is no WebSocket streaming.** The
+  Vite config proxies a WS path that nothing currently uses.
 - **Docker not shipped.** The one-command script handles local dev.
 - **No scheduled/background runs.** Executions are human-initiated via
   CLI or (later) via a dashboard button.
@@ -59,7 +65,7 @@ Being honest about what it doesn't do is part of the pitch.
   benchmark exercises the *harness*, not model quality. A Groq run is one
   env var away and deliberately not checked in, because free-tier quota
   is variable and a fabricated trial count would be worse than none.
-- **Five tasks is a small n.** 5 trials × 5 tasks × 2 modes. Enough to
+- **Six tasks is a small n.** 5 trials x 6 tasks x 2 modes. Enough to
   demonstrate the mechanism; not enough for a confidence interval.
 
 ## Reliability limits
