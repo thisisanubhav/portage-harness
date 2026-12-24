@@ -1,7 +1,8 @@
 """Agent runtime: the observe → reason → act → verify loop.
 
 The LLM decides the next action from the observation. The harness owns
-everything else: budgets, parsing, dispatch, telemetry, and the Done check.
+everything else: budgets, parsing, dispatch, telemetry, done-check, and
+(optionally) write-through persistence + resume.
 """
 from __future__ import annotations
 
@@ -21,12 +22,14 @@ from portage.schemas.actions import (
     Action,
     ActionResult,
     Done,
+    Navigate,
     Observation,
 )
 from portage.schemas.task import ExecutionPlan
 
 if TYPE_CHECKING:
     from portage.executor import BrowserExecutor
+    from portage.memory import MemoryStore
 
 log = logging.getLogger(__name__)
 _ACTION_ADAPTER = TypeAdapter(Action)
@@ -38,6 +41,10 @@ class RuntimeConfig(BaseModel):
     max_seconds: int = 300
     screenshots: bool = False
     temperature: float = 0.1
+    # Phase 6: persistence. When a MemoryStore is provided, each step is
+    # written through; a checkpoint is saved after every successful step so
+    # a run can be resumed from the last known-good page.
+    checkpoint_every_step: bool = True
 
 
 @dataclass
@@ -67,6 +74,7 @@ class ExecutionRecord:
     output_tokens: int = 0
     duration_ms: int = 0
     tier_counts: dict[str, int] = field(default_factory=dict)
+    resumed_from_step: int | None = None
 
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -75,15 +83,12 @@ _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 def parse_action(raw: str) -> tuple[Action | None, str | None]:
     """Parse an LLM response into a validated Action.
 
-    Tolerates: code fences, leading/trailing prose, Pythonic trailing commas.
-    Does NOT invent fields.
+    Tolerates: code fences, leading/trailing prose. Does NOT invent fields.
     """
     if not raw.strip():
         return None, "empty response"
     text = raw.strip()
-    # strip common code fences
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE | re.MULTILINE).strip()
-    # take the first JSON object if there is surrounding prose
     if not text.startswith("{"):
         m = _JSON_OBJECT_RE.search(text)
         if not m:
@@ -119,13 +124,23 @@ class AgentRuntime:
         provider: Provider,
         executor: BrowserExecutor,
         config: RuntimeConfig | None = None,
+        store: MemoryStore | None = None,
+        mode: str = "harness",  # "harness" | "baseline"
     ) -> None:
         self.provider = provider
         self.executor = executor
         self.config = config or RuntimeConfig()
+        self.store = store
+        self.mode = mode
 
-    async def run(self, plan: ExecutionPlan) -> ExecutionRecord:
-        exec_id = uuid.uuid4().hex[:12]
+    async def run(
+        self,
+        plan: ExecutionPlan,
+        *,
+        resume_execution_id: str | None = None,
+    ) -> ExecutionRecord:
+        is_resume = resume_execution_id is not None
+        exec_id = resume_execution_id or uuid.uuid4().hex[:12]
         record = ExecutionRecord(
             execution_id=exec_id,
             task_id=plan.task.id,
@@ -137,24 +152,38 @@ class AgentRuntime:
         )
         t0 = time.monotonic()
         history: list[dict] = []
+        step_offset = 0
 
-        # Land on the start URL first.
-        from portage.schemas.actions import Navigate
+        # ---- lifecycle: start or resume ----
+        if is_resume:
+            step_offset = await self._resume_to_checkpoint(exec_id, plan, record)
+        else:
+            if self.store:
+                await self.store.start_execution(
+                    execution_id=exec_id,
+                    task_id=plan.task.id,
+                    instruction=plan.task.instruction,
+                    goals=list(plan.goals),
+                    start_url=plan.task.start_url,
+                    provider=self.provider.name,
+                    model=self.provider.model,
+                    mode=self.mode,
+                )
+            nav_result = await self.executor.step(Navigate(url=plan.task.start_url))
+            history.append(
+                {
+                    "action_json": json.dumps({"kind": "navigate", "url": plan.task.start_url}),
+                    "result_summary": _short_result(nav_result),
+                    "short": f"navigate({plan.task.start_url}) -> {_short_result(nav_result)}",
+                }
+            )
 
-        nav_result = await self.executor.step(Navigate(url=plan.task.start_url))
-        obs0 = await self.executor.observe(screenshot=self.config.screenshots)
-        # Seed step 0 so the LLM sees the starting observation + implicit navigate.
-        history.append(
-            {
-                "action_json": json.dumps({"kind": "navigate", "url": plan.task.start_url}),
-                "result_summary": _short_result(nav_result),
-                "short": f"navigate({plan.task.start_url}) -> {_short_result(nav_result)}",
-            }
-        )
+        last_obs = await self.executor.observe(screenshot=self.config.screenshots)
 
-        last_obs = obs0
-        for i in range(self.config.max_steps):
-            # ---- budget checks ----
+        # ---- main loop ----
+        for rel_i in range(self.config.max_steps):
+            abs_i = step_offset + rel_i
+
             if (time.monotonic() - t0) > self.config.max_seconds:
                 record.reason = "max_seconds"
                 break
@@ -162,7 +191,6 @@ class AgentRuntime:
                 record.reason = "max_tokens"
                 break
 
-            # ---- reason ----
             user_msg = format_step_user_message(
                 plan.task.instruction, plan.goals, last_obs.snapshot, history
             )
@@ -186,7 +214,7 @@ class AgentRuntime:
             action, parse_err = parse_action(completion.content)
 
             step = StepRecord(
-                index=i,
+                index=abs_i,
                 llm_raw=completion.content,
                 action=action,
                 result=None,
@@ -197,9 +225,9 @@ class AgentRuntime:
                 reason_ms=reason_ms,
             )
 
-            # ---- handle parse failure: let the LLM correct itself next step ----
             if action is None:
                 record.steps.append(step)
+                await self._persist_step(exec_id, step)
                 history.append(
                     {
                         "action_json": completion.content[:200],
@@ -209,16 +237,15 @@ class AgentRuntime:
                 )
                 continue
 
-            # ---- done? (no act) ----
             if isinstance(action, Done):
                 step.result = ActionResult(ok=True, kind="done", data=action.summary, url=self.executor.page.url)
                 record.steps.append(step)
+                await self._persist_step(exec_id, step)
                 record.success = True
                 record.reason = "done"
                 record.summary = action.summary
                 break
 
-            # ---- act ----
             result = await self.executor.step(action)
             step.result = result
             record.steps.append(step)
@@ -229,12 +256,82 @@ class AgentRuntime:
                     "short": f"{action.kind} -> {_short_result(result)}",
                 }
             )
+            await self._persist_step(exec_id, step)
+            if result.ok and self.store and self.config.checkpoint_every_step:
+                await self.store.save_checkpoint(
+                    execution_id=exec_id,
+                    step_index=abs_i,
+                    label=f"after step {abs_i} ({action.kind})",
+                    url=self.executor.page.url,
+                    page_title=last_obs.title,
+                )
 
-            # ---- observe for next iteration ----
             last_obs = await self.executor.observe(screenshot=self.config.screenshots)
         else:
             record.reason = "max_steps"
 
         record.duration_ms = int((time.monotonic() - t0) * 1000)
         record.tier_counts = self.executor.tier_counts
+
+        if self.store:
+            # Budget-driven exits are resumable; mark them interrupted rather
+            # than failed so a later resume() can pick them up cleanly.
+            status = None
+            if not record.success and record.reason in {"max_steps", "max_tokens", "max_seconds"}:
+                status = "interrupted"
+            await self.store.finish_execution(
+                execution_id=exec_id,
+                success=record.success,
+                reason=record.reason,
+                summary=record.summary,
+                input_tokens=record.input_tokens,
+                output_tokens=record.output_tokens,
+                duration_ms=record.duration_ms,
+                tier_counts=record.tier_counts,
+                status=status,
+            )
+
         return record
+
+    # ---- helpers ----
+
+    async def _resume_to_checkpoint(
+        self, exec_id: str, plan: ExecutionPlan, record: ExecutionRecord
+    ) -> int:
+        """Navigate the browser to the last saved checkpoint for this execution.
+        Returns the step index to resume from (last checkpoint's step_index + 1)."""
+        if not self.store:
+            raise RuntimeError("cannot resume without a MemoryStore")
+        cp = await self.store.latest_checkpoint(exec_id)
+        if cp is None:
+            # No checkpoint — fall back to start URL as if fresh.
+            await self.executor.step(Navigate(url=plan.task.start_url))
+            record.resumed_from_step = 0
+            return 0
+        await self.executor.step(Navigate(url=cp.url))
+        record.resumed_from_step = cp.step_index + 1
+        return cp.step_index + 1
+
+    async def _persist_step(self, exec_id: str, step: StepRecord) -> None:
+        if not self.store:
+            return
+        r = step.result
+        await self.store.record_step(
+            execution_id=exec_id,
+            index=step.index,
+            action_kind=step.action.kind if step.action else "",
+            action_json=step.action.model_dump_json() if step.action else "",
+            llm_raw=step.llm_raw,
+            parse_error=step.parse_error or "",
+            result_json=r.model_dump_json() if r else "",
+            ok=bool(r and r.ok),
+            error=(r.error or "") if r else "",
+            tier=(r.tier or "") if r else "",
+            observation_url=step.observation.url,
+            observation_title=step.observation.title,
+            observation_snapshot=step.observation.snapshot[:8000],
+            reason_ms=step.reason_ms,
+            duration_ms=(r.duration_ms if r else 0),
+            input_tokens=step.input_tokens,
+            output_tokens=step.output_tokens,
+        )
