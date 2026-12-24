@@ -98,6 +98,10 @@ class TrialResult:
     mode: str
     trial: int
     success: bool
+    # Whether the deterministic verifier actually ran. Baseline never runs it,
+    # so `verified=False` there means "not checked", NOT "checked and failed".
+    # Any metric that reads `verified` MUST gate on this first.
+    verifier_ran: bool
     verified: bool
     oracle_passed: bool
     recovery_fired: bool
@@ -155,6 +159,7 @@ async def _run_trial(
     oracle_detail = "; ".join(f"{a.name}={(ok and 'ok') or 'FAIL'}"
                               for a, (ok, _) in zip(task.oracle, oracle_oks, strict=False))
 
+    verifier_ran = bool(verification and verification.deterministic_ran)
     verified = bool(verification and verification.deterministic_passed)
 
     # Duplicate-action detection: successful action signatures that appeared 2+ times.
@@ -171,6 +176,7 @@ async def _run_trial(
         mode=mode,
         trial=trial_i,
         success=record.success,
+        verifier_ran=verifier_ran,
         verified=verified,
         oracle_passed=oracle_passed,
         recovery_fired=bool(recovery and recovery.events),
@@ -197,17 +203,22 @@ class ModeAggregate:
     completion_rate: float
     # Ground truth: oracle says the mutation actually happened.
     oracle_rate: float
-    # Harness's own deterministic verifier (reads only page state).
-    # Always 0 for baseline because the verifier isn't run there.
+    # Fraction of trials where the deterministic verifier actually ran.
+    # 0.0 for baseline by construction — read `verified_rate` only when this
+    # is non-zero.
+    verifier_ran_rate: float
+    # Harness's own deterministic verifier (reads only page state), as a
+    # fraction of trials where it RAN. NaN-free: 0.0 when it never ran.
     verified_rate: float
     # Honest success: the runtime reported done AND the oracle confirmed it.
     # This is the number the pitch should quote: "what actually works".
     confirmed_success_rate: float
     # Runtime said done but the oracle disagreed. The baseline's weak spot.
     false_completion_rate: float
-    # Harness-only: fraction where the verifier CORRECTLY caught a false
-    # completion (runtime said done, verifier said no, oracle agrees with
-    # verifier). 0 for baseline (no verifier to fire).
+    # Fraction where the verifier RAN, the runtime claimed done, the verifier
+    # said no, and the oracle agreed with the verifier. Structurally 0 for
+    # baseline because the verifier never ran — which is the point: baseline
+    # cannot catch what it does not check.
     verifier_catches_false_completion: float
     recovery_rate: float
     duplicate_actions_total: int
@@ -221,13 +232,17 @@ def _aggregate(results: list[TrialResult]) -> ModeAggregate:
     n = len(results)
     assert n > 0
     completion = sum(1 for r in results if r.success) / n
-    verified = sum(1 for r in results if r.verified) / n
+    ran = sum(1 for r in results if r.verifier_ran) / n
+    verified = sum(1 for r in results if r.verifier_ran and r.verified) / n
     oracle = sum(1 for r in results if r.oracle_passed) / n
     confirmed = sum(1 for r in results if r.success and r.oracle_passed) / n
     false_comp = sum(1 for r in results if r.success and not r.oracle_passed) / n
-    # Only meaningful when the verifier ran (harness mode).
+    # MUST gate on verifier_ran. Without it, baseline (where the verifier never
+    # runs, so `verified` is trivially False) gets credited with catching every
+    # oracle failure it never looked at.
     verifier_catches = sum(
-        1 for r in results if r.success and not r.verified and not r.oracle_passed
+        1 for r in results
+        if r.verifier_ran and r.success and not r.verified and not r.oracle_passed
     ) / n
     recov = sum(1 for r in results if r.recovery_fired and r.success) / n
     return ModeAggregate(
@@ -236,6 +251,7 @@ def _aggregate(results: list[TrialResult]) -> ModeAggregate:
         trials=n,
         completion_rate=completion,
         oracle_rate=oracle,
+        verifier_ran_rate=ran,
         verified_rate=verified,
         confirmed_success_rate=confirmed,
         false_completion_rate=false_comp,
@@ -327,20 +343,26 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
         f"{'confirm':>8}{'false':>7}{'caught':>8}{'steps':>7}{'ms':>7}"
     )
     for a in aggs:
+        # Baseline never runs the verifier; print "—" rather than a misleading 0%.
+        verif = f"{a.verified_rate:>7.0%}" if a.verifier_ran_rate else f"{'—':>7}"
+        caught = f"{a.verifier_catches_false_completion:>8.0%}" if a.verifier_ran_rate else f"{'—':>8}"
         print(
             f"{a.task_id:<30}{a.mode:<10}"
-            f"{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{a.verified_rate:>7.0%}"
+            f"{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{verif}"
             f"{a.confirmed_success_rate:>8.0%}{a.false_completion_rate:>7.0%}"
-            f"{a.verifier_catches_false_completion:>8.0%}"
+            f"{caught}"
             f"{a.avg_steps:>7.1f}{a.avg_duration_ms:>7.0f}"
         )
     print(
         "\ndone    = runtime reported success\n"
         "oracle  = /__state ground-truth says the mutation actually happened\n"
-        "verif   = harness's independent deterministic verifier passed\n"
+        "verif   = harness's deterministic verifier passed. '—' = never ran (baseline).\n"
         "confirm = done AND oracle. The honest success rate.\n"
-        "false   = done AND NOT oracle. The baseline's blind spot.\n"
-        "caught  = (done AND NOT oracle AND verifier said no). Harness-only win."
+        "false   = done AND NOT oracle. Claimed success it did not earn.\n"
+        "caught  = verifier RAN, said no, and the oracle agreed. '—' = never ran.\n"
+        "\nNote: baseline and harness execute identical action sequences on tasks\n"
+        "where nothing fails. The A/B here measures REPORTING honesty, not extra\n"
+        "work completed — recovery only engages when an action actually fails."
     )
 
 

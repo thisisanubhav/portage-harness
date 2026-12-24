@@ -36,10 +36,23 @@ Results land in `benchmarks/results/<timestamp>_<provider>.json`.
 | --- | --- |
 | `done` | Runtime reported success (the agent's own "I'm done" claim). |
 | `oracle` | `/__state` says the mutation actually happened. Ground truth. |
-| `verif` | The harness's independent deterministic verifier passed. Only runs in harness mode. |
+| `verif` | The harness's independent deterministic verifier passed. `—` = never ran. |
 | `confirm` | `done AND oracle`. **The honest success rate.** This is the number to quote. |
-| `false` | `done AND NOT oracle`. The baseline's blind spot: claims success it didn't earn. |
-| `caught` | `done AND NOT oracle AND verifier said no`. Harness catching a false completion. |
+| `false` | `done AND NOT oracle`. Claimed success it didn't earn. |
+| `caught` | `verifier RAN AND said no AND oracle agreed`. `—` = never ran. |
+
+### Why `caught` gates on "the verifier ran"
+
+Baseline never runs the verifier, so its `verified` flag is trivially
+`False`. An earlier version of this metric read `not verified` directly,
+which credited the baseline with "catching" every oracle failure it had
+never looked at — it reported `caught=100%` on t05 for *both* modes. A
+mode that doesn't check cannot catch. Every trial now carries a
+`verifier_ran` flag and the metric gates on it; baseline prints `—`.
+
+The same rule applies one level down, in the verifier itself: a task
+declaring zero deterministic checks reports `confidence="not_checked"`,
+not a failure. See `docs/design.md`.
 
 ## What the numbers show
 
@@ -57,6 +70,18 @@ Results land in `benchmarks/results/<timestamp>_<provider>.json`.
 The baseline's completion rate is only honest when it happens to match
 reality. A production deployment deciding "did this run work?" on the
 baseline's output would be wrong 20% of the time on this five-task set.
+
+### What this A/B does NOT show
+
+On tasks where nothing fails, **baseline and harness execute identical
+action sequences.** The recovery engine only engages on an actual failure,
+and the verifier runs after the agent stops. So this comparison measures
+**reporting honesty**, not throughput — it does not show the harness
+completing more work, and the equal `done`/`oracle` columns on t01–t04 are
+the evidence of that, not a weakness in the setup.
+
+Demonstrating recovery-driven throughput gains needs tasks that fail
+mid-run under a real LLM. That's on the roadmap and is not claimed here.
 
 ## Tasks
 

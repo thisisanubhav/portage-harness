@@ -124,3 +124,74 @@ async def test_recovery_policy_denies_before_executor() -> None:
     assert "policy" in r.error
     assert ex.call_log == []
     assert any(e.kind == "policy" for e in engine.events)
+
+
+@pytest.mark.asyncio
+async def test_in_step_retries_do_not_fill_the_loop_window() -> None:
+    """Regression: retries WITHIN one step must not count toward loop detection.
+
+    With the default config (max_retries_per_step=2 → 3 attempts) a single
+    exhausted step used to append 3 failures to a 4-slot window, which alone
+    met loop_fail_threshold=3. The very next step with the same signature was
+    then short-circuited before the LLM had one chance to try differently.
+
+    Only the FINAL outcome of each execute() call may enter the window.
+    """
+    action = Click(target=Target(role="button", name="Save"))
+    ex = _FakeExecutor(results=[_fail(action) for _ in range(40)])
+    engine = RecoveryEngine(
+        ex,
+        RecoveryConfig(
+            max_retries_per_step=2,  # 3 attempts per step — the default
+            initial_backoff_ms=1,
+            loop_window=4, loop_fail_threshold=3,
+            policy=PolicyConfig(),
+        ),
+    )
+
+    # Step 0: 3 attempts, all fail, gives up. Must NOT trip the loop detector.
+    r = await engine.execute(action, step_index=0)
+    assert not r.ok
+    assert "loop" not in (r.error or ""), "one exhausted step must not look like a loop"
+    assert len(ex.call_log) == 3
+
+    # Step 1 must still reach the executor — the LLM gets another chance.
+    r = await engine.execute(action, step_index=1)
+    assert not r.ok
+    assert "loop" not in (r.error or "")
+    assert len(ex.call_log) == 6
+
+    # Step 2 likewise. Three *steps* have now failed.
+    r = await engine.execute(action, step_index=2)
+    assert not r.ok
+    assert "loop" not in (r.error or "")
+    assert len(ex.call_log) == 9
+
+    # Step 3: now three distinct steps have failed with the same signature.
+    # THIS is a genuine loop and must short-circuit without touching the browser.
+    r = await engine.execute(action, step_index=3)
+    assert not r.ok
+    assert "loop" in (r.error or "")
+    assert len(ex.call_log) == 9  # no new executor call
+    assert any(e.kind == "loop" for e in engine.events)
+
+
+@pytest.mark.asyncio
+async def test_successful_retry_clears_the_way_for_future_steps() -> None:
+    """A step that recovers records a SUCCESS, not a failure, in the window."""
+    action = Click(target=Target(role="button", name="Save"))
+    # Each step: fail, fail, then succeed on the 3rd attempt.
+    ex = _FakeExecutor(results=[_fail(action), _fail(action), _ok(action)] * 4)
+    engine = RecoveryEngine(
+        ex,
+        RecoveryConfig(
+            max_retries_per_step=2, initial_backoff_ms=1,
+            loop_window=4, loop_fail_threshold=3,
+            policy=PolicyConfig(),
+        ),
+    )
+    for i in range(4):
+        r = await engine.execute(action, step_index=i)
+        assert r.ok, f"step {i} should have recovered on its 3rd attempt"
+    # Never tripped: every step ultimately succeeded.
+    assert not any(e.kind == "loop" for e in engine.events)

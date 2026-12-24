@@ -35,6 +35,10 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 _ACTION_ADAPTER = TypeAdapter(Action)
 
+# One entry per prior action, as consumed by prompts.format_history.
+# Keys: "action_json", "result_summary", "short".
+HistoryEntry = dict[str, str]
+
 
 class RuntimeConfig(BaseModel):
     max_steps: int = 40
@@ -159,12 +163,12 @@ class AgentRuntime:
             summary="",
         )
         t0 = time.monotonic()
-        history: list[dict] = []
+        history: list[HistoryEntry] = []
         step_offset = 0
 
         # ---- lifecycle: start or resume ----
         if is_resume:
-            step_offset = await self._resume_to_checkpoint(exec_id, plan, record)
+            step_offset, history = await self._resume_to_checkpoint(exec_id, plan, record)
         else:
             if self.store:
                 await self.store.start_execution(
@@ -305,20 +309,51 @@ class AgentRuntime:
 
     async def _resume_to_checkpoint(
         self, exec_id: str, plan: ExecutionPlan, record: ExecutionRecord
-    ) -> int:
-        """Navigate the browser to the last saved checkpoint for this execution.
-        Returns the step index to resume from (last checkpoint's step_index + 1)."""
+    ) -> tuple[int, list[HistoryEntry]]:
+        """Restore a prior execution: navigate to its last checkpoint AND rebuild
+        the action history so the agent knows what it already did.
+
+        Returns (next_step_index, seeded_history).
+
+        Seeding the history is what actually prevents duplicate consequential
+        actions. Restoring the URL alone is not enough: an agent resuming with
+        an empty context would have to re-derive everything from page state,
+        and on a page where the prior work isn't visible it would redo it.
+        """
         if not self.store:
             raise RuntimeError("cannot resume without a MemoryStore")
+
+        prior_steps = await self.store.list_steps(exec_id)
+        history = [
+            {
+                "action_json": s.action_json or s.llm_raw[:200],
+                "result_summary": ("ok" if s.ok else f"FAIL {s.error}")
+                + (f" tier={s.tier}" if s.tier else ""),
+                "short": f"{s.action_kind or 'invalid'} -> {'ok' if s.ok else 'FAIL'}",
+            }
+            for s in prior_steps
+        ]
+        if history:
+            history.append(
+                {
+                    "action_json": "(resumed)",
+                    "result_summary": (
+                        f"execution resumed from checkpoint after {len(prior_steps)} prior steps; "
+                        "the actions above ALREADY HAPPENED — do not repeat them"
+                    ),
+                    "short": f"resumed after {len(prior_steps)} prior steps",
+                }
+            )
+
         cp = await self.store.latest_checkpoint(exec_id)
         if cp is None:
             # No checkpoint — fall back to start URL as if fresh.
             await self.executor.step(Navigate(url=plan.task.start_url))
             record.resumed_from_step = 0
-            return 0
+            return 0, history
         await self.executor.step(Navigate(url=cp.url))
         record.resumed_from_step = cp.step_index + 1
-        return cp.step_index + 1
+        return cp.step_index + 1, history
 
     async def _persist_step(self, exec_id: str, step: StepRecord) -> None:
         if not self.store:

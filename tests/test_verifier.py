@@ -14,6 +14,7 @@ from portage.executor import BrowserExecutor
 from portage.planner import plan as make_plan
 from portage.providers import ScriptedProvider
 from portage.runtime import AgentRuntime, RuntimeConfig
+from portage.schemas.actions import Navigate
 from portage.verifier import verify
 
 
@@ -168,3 +169,21 @@ def test_apply_predicate_covers_all_kinds() -> None:
     assert apply_predicate("abcd", "contains", "bc")[0] is True
     assert apply_predicate("abcd", "contains", "xy")[0] is False
     assert apply_predicate("ab12", "matches", r"\d+")[0] is True
+
+
+@pytest.mark.asyncio
+async def test_no_checks_reports_not_checked_not_failed(reset_mock: str) -> None:
+    """A task that declares no deterministic checks has neither passed nor
+    failed. Callers must be able to tell those apart — otherwise "nobody
+    looked" is silently scored as "the task didn't land"."""
+    async with BrowserExecutor(headless=True) as ex:
+        await ex.step(Navigate(url=f"{reset_mock}/inbox"))
+        v = await verify(
+            executor=ex, task_id="t_nochecks", execution_id="e1", checks=[],
+        )
+    assert v.deterministic_checks_run == 0
+    assert v.deterministic_ran is False
+    assert v.confidence == "not_checked"
+    # It reports False, but `deterministic_ran` is the field that disambiguates.
+    assert v.deterministic_passed is False
+    assert "NOT-CHECKED" in v.summary()

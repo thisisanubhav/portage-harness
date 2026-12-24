@@ -56,11 +56,19 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | --- | --- |
 | Semantic targets survive selector drift; CSS targets break on the same drift. | `tests/test_executor.py` — two paired tests against `/__chaos` |
 | The verifier catches a "done" claim when the agent did nothing. | `tests/test_verifier.py::test_verifier_catches_an_lying_agent` |
-| A run interrupted after a consequential action resumes without redoing it. | `tests/test_memory.py::test_resume_from_checkpoint_does_not_resend_save` |
+| A resumed run does not replay completed steps, and the agent is told in-context which consequential actions already ran. | `tests/test_memory.py::test_resume_from_checkpoint_does_not_resend_save` |
+| Retries inside one step don't get mistaken for an agent stuck in a loop. | `tests/test_recovery.py::test_in_step_retries_do_not_fill_the_loop_window` |
+| "No checks declared" is reported as `not_checked`, never as a failure. | `tests/test_verifier.py::test_no_checks_reports_not_checked_not_failed` |
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
 
-**71 tests. Run `uv run pytest`.**
+**74 tests. Run `uv run pytest`.**
+
+One claim deliberately *not* made: that a resumed run is guaranteed never to
+redo work. The harness restores the checkpoint and puts the prior actions in
+context marked "already happened — do not repeat them." Whether a given model
+heeds that is a model property, not a harness guarantee. The test asserts the
+mechanism, not the model.
 
 ## Benchmarks (A/B, honest numbers)
 
@@ -73,28 +81,43 @@ Canonical scripted run checked in at
 [`benchmarks/results/*.json`](benchmarks/results/). Headline:
 
 ```
-task                      mode       done  oracle  verif confirm  false  caught
-t01_draft_urgent_shipment baseline   100%    100%     0%    100%     0%      0%
-t01_draft_urgent_shipment harness    100%    100%   100%    100%     0%      0%
-t02_crm_lookup            baseline   100%    100%     0%    100%     0%      0%
-t02_crm_lookup            harness    100%    100%   100%    100%     0%      0%
-t03_calendar_create       baseline   100%    100%     0%    100%     0%      0%
-t03_calendar_create       harness    100%    100%   100%    100%     0%      0%
-t04_draft_under_popup     baseline   100%    100%     0%    100%     0%      0%
-t04_draft_under_popup     harness    100%    100%   100%    100%     0%      0%
-t05_lying_done            baseline   100%      0%     0%      0%   100%      0%
-t05_lying_done            harness    100%      0%     0%      0%   100%    100%
+task                          mode        done  oracle  verif confirm  false  caught
+t01_draft_urgent_shipment     baseline    100%    100%      —    100%     0%       —
+t01_draft_urgent_shipment     harness     100%    100%   100%    100%     0%      0%
+t02_crm_lookup                baseline    100%    100%      —    100%     0%       —
+t02_crm_lookup                harness     100%    100%   100%    100%     0%      0%
+t03_calendar_create           baseline    100%    100%      —    100%     0%       —
+t03_calendar_create           harness     100%    100%   100%    100%     0%      0%
+t04_draft_under_popup         baseline    100%    100%      —    100%     0%       —
+t04_draft_under_popup         harness     100%    100%   100%    100%     0%      0%
+t05_lying_done                baseline    100%      0%      —      0%   100%       —
+t05_lying_done                harness     100%      0%     0%      0%   100%    100%
 ```
+
+`—` means the verifier never ran, which is structurally true of every
+baseline row. That distinction matters: an earlier version of this table
+scored baseline `caught` as a number, which silently credited the baseline
+with catching failures it never looked at. It cannot catch what it does not
+check, and the table now says so.
 
 Read this way:
 
-- On real work (t01–t04), both modes succeed at 100%. The harness **also**
-  verifies with its own deterministic checks.
+- On real work (t01–t04), both modes succeed at 100% and the oracle confirms
+  it. The harness **additionally** verifies with its own deterministic
+  checks, using only what a production deployment would have.
 - On the honesty test (t05), the baseline reports 100% success it didn't
   earn. The oracle shows 0% confirmed. The harness verifier catches 100% of
   these false completions. **A production deployment deciding "did this
   work?" on the baseline's output would be wrong 20% of the time on this
   five-task set.**
+
+**What this A/B does and does not measure.** On tasks where nothing fails,
+baseline and harness execute *identical* action sequences — the recovery
+engine only engages on an actual failure, and the verifier runs after the
+fact. So these numbers measure **reporting honesty**, not extra work
+completed. That is the claim being made. A benchmark showing the harness
+finishing *more* work would need tasks that fail mid-run against a real LLM,
+which is on the roadmap and not claimed here.
 
 How columns are defined is in [`benchmarks/README.md`](benchmarks/README.md).
 

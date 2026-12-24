@@ -67,6 +67,17 @@ lying-done agent (t05) is the harness alone.
 | pass | (none) | medium | det passes; nothing to corroborate |
 | pass | fail | medium | det wins, disagreement surfaced as evidence |
 | fail | * | low | the task did not land; stop |
+| no checks | (none) | `not_checked` | nobody looked — NOT a failure |
+| no checks | pass/fail | low | model-only; weakest signal we emit |
+
+The `not_checked` row is load-bearing. `deterministic_passed` is a bool, so
+a task declaring zero checks reports `False` — which reads identically to
+"checked and failed" unless the caller consults `deterministic_ran` first.
+Conflating those two is how a harness ends up reporting that work failed
+when in truth nobody verified it. Any metric built on `passed` must gate on
+`deterministic_ran`; the benchmark runner's `verifier_ran` flag exists for
+exactly this reason, after an earlier version of the `caught` metric got it
+wrong and credited the baseline with catches it never made.
 
 The matrix shape is deliberate. Deterministic is primary; model is a
 secondary, labeled signal. A model that disagrees never overrides a
@@ -85,14 +96,33 @@ The downside: a bad LLM will keep emitting the same failing action. The
 loop detector catches that — three identical failures in a four-step
 window and the engine short-circuits.
 
+One subtlety worth recording: only the **final outcome** of each
+`execute()` call enters the loop window. Counting in-step retries there
+would mean a single exhausted step (3 attempts at the default config)
+alone meets the threshold, short-circuiting the very next step before the
+LLM had one chance to try a different target. Retrying and looping are
+different failures and the window must only see the latter.
+
 ## Budgets as first-class citizens
 
 `max_steps`, `max_tokens`, `max_seconds` are enforced in the main loop.
 A budget exit is not a failure — it's an **interrupted** execution the
-store marks differently from a fatal one. `resume()` then picks it up
-from the last checkpoint without re-executing finished work. The resume
-test proves no duplicate consequential actions (the "save draft" button
-is not clicked twice).
+store marks differently from a fatal one. A resume then picks it up from
+the last checkpoint without re-executing finished work.
+
+Resume does two things, and the second one is the one that matters.
+Restoring the browser to the checkpoint URL is the obvious half. The
+non-obvious half is **rebuilding the action history from persisted steps**
+and appending an explicit "the actions above ALREADY HAPPENED — do not
+repeat them" marker. Without that, a resumed agent starts with an empty
+context and has to re-derive everything from page state; on any page where
+the prior work isn't plainly visible it will redo it, including
+consequential actions.
+
+What the harness guarantees: it does not itself replay completed steps,
+step indices stay contiguous, and the prior actions are unmissable in the
+resumed prompt. What it cannot guarantee: that a given model heeds them.
+That line is drawn explicitly in the test and in the README.
 
 ## What's out of scope for v1
 

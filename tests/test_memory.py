@@ -84,9 +84,24 @@ async def test_store_persists_full_run(reset_mock: str, store: MemoryStore) -> N
 
 @pytest.mark.asyncio
 async def test_resume_from_checkpoint_does_not_resend_save(reset_mock: str, store: MemoryStore) -> None:
-    """Interrupt mid-run after the draft is saved, then resume. The resumed
-    agent should NOT re-click "Save draft" — it should just confirm the
-    already-saved state and call done."""
+    """Interrupt mid-run after the draft is saved, then resume.
+
+    What this test actually proves (and what it does NOT):
+
+    PROVES — the harness does not itself replay completed steps. Step indices
+    continue from the checkpoint rather than restarting at 0, no prior step is
+    re-dispatched to the browser, and the mock's draft count stays at 1.
+
+    PROVES — the resumed agent is TOLD what already happened. The first prompt
+    of the resumed run contains the prior actions and an explicit "already
+    happened — do not repeat them" marker. This is the mechanism that keeps a
+    real LLM from redoing consequential work; restoring the URL alone would
+    not.
+
+    Does NOT prove — that an arbitrary LLM will choose not to redo the work.
+    That remains a model judgment. The harness's job is to make the prior
+    actions unmissable in context, and that is what is asserted here.
+    """
     task = build_t01(reset_mock)
 
     # Half 1: click, type, save. Deliberately exclude "done" so the loop hits
@@ -137,16 +152,33 @@ async def test_resume_from_checkpoint_does_not_resend_save(reset_mock: str, stor
     # Only one additional LLM call should have been needed in the second half.
     assert len(p2.calls) == 1
 
-    # Still exactly one draft — not two — proving no duplicate action.
+    # The resumed agent must have been TOLD what already happened. This is the
+    # mechanism that prevents duplicate consequential work — assert on the
+    # actual prompt the provider received, not just on the outcome.
+    first_prompt = p2.calls[0][-1].content
+    assert "already happened" in first_prompt.lower(), (
+        "resumed prompt must flag prior actions as already done"
+    )
+    assert "Save draft" in first_prompt, (
+        "resumed prompt must name the consequential action that already ran"
+    )
+    assert "after 3 prior steps" in first_prompt
+
+    # Still exactly one draft — not two — proving nothing was re-dispatched.
     assert _fetch_state(reset_mock)["counts"]["drafts"] == 1
 
-    # The persisted execution should now be completed; steps span both halves.
+    # The persisted execution should now be completed; steps span both halves
+    # with contiguous, non-repeating indices (no step was executed twice).
     final = await store.get_execution(rec1.execution_id)
     assert final.status == "completed"
     assert final.success is True
     steps = await store.list_steps(rec1.execution_id)
     # 3 from the first half + 1 (done) from the second.
     assert len(steps) == 4
+    assert [s.index for s in steps] == [0, 1, 2, 3]
+    # Exactly one "save draft" click across the whole execution.
+    saves = [s for s in steps if s.action_kind == "click" and "Save draft" in (s.action_json or "")]
+    assert len(saves) == 1
 
 
 @pytest.mark.asyncio

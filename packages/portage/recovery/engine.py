@@ -96,8 +96,8 @@ class RecoveryEngine:
         while True:
             attempts += 1
             result = await self.executor.step(action)
-            self._history.append((sig, result.ok))
             if result.ok:
+                self._record_outcome(sig, ok=True)
                 if attempts > 1:
                     self.events.append(RecoveryEvent(
                         step_index, "retry",
@@ -105,6 +105,7 @@ class RecoveryEngine:
                     ))
                 return result
             if attempts > self.config.max_retries_per_step:
+                self._record_outcome(sig, ok=False)
                 self.events.append(RecoveryEvent(
                     step_index, "retry",
                     f"gave up after {attempts} attempts: {result.error}",
@@ -116,3 +117,13 @@ class RecoveryEngine:
             ))
             await asyncio.sleep(backoff_ms / 1000.0)
             backoff_ms = int(backoff_ms * self.config.backoff_factor)
+
+    def _record_outcome(self, sig: str, *, ok: bool) -> None:
+        """Record exactly ONE entry per execute() call — the final outcome.
+
+        Retries within a single step must NOT fill the loop window. Otherwise
+        one exhausted step (3 attempts at the default config) would alone meet
+        loop_fail_threshold and short-circuit the NEXT step before the LLM has
+        had a single chance to try a different target.
+        """
+        self._history.append((sig, ok))

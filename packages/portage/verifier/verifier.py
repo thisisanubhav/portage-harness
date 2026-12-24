@@ -34,15 +34,27 @@ class Evidence:
 class VerificationResult:
     task_id: str
     execution_id: str
-    passed: bool  # overall: deterministic_passed AND (model_passed or not run)
+    passed: bool  # == deterministic_passed. Deterministic is always primary.
     deterministic_passed: bool
+    # How many deterministic checks actually ran. Zero means the task declared
+    # none — which is NOT the same as failing, and callers must not read a
+    # False `deterministic_passed` as evidence the task didn't land.
+    deterministic_checks_run: int
     model_passed: bool | None  # None = not run
-    confidence: Literal["high", "medium", "low"]
+    confidence: Literal["high", "medium", "low", "not_checked"]
     evidence: list[Evidence] = field(default_factory=list)
     duration_ms: int = 0
 
+    @property
+    def deterministic_ran(self) -> bool:
+        return self.deterministic_checks_run > 0
+
     def summary(self) -> str:
-        parts = [f"deterministic={'PASS' if self.deterministic_passed else 'FAIL'}"]
+        if not self.deterministic_ran:
+            det = "NOT-CHECKED"
+        else:
+            det = "PASS" if self.deterministic_passed else "FAIL"
+        parts = [f"deterministic={det}"]
         if self.model_passed is not None:
             parts.append(f"model={'PASS' if self.model_passed else 'FAIL'}")
         parts.append(f"confidence={self.confidence}")
@@ -73,10 +85,14 @@ async def verify(
         ev = await _run_one(executor, check)
         evidence.append(ev)
 
-    deterministic_passed = all(e.ok for e in evidence) if evidence else False
+    checks_run = len(evidence)
+    # A task that declared no checks has NOT passed and has NOT failed. We
+    # report False here but callers must consult `deterministic_ran` before
+    # treating that as evidence of anything.
+    deterministic_passed = checks_run > 0 and all(e.ok for e in evidence)
 
     model_passed: bool | None = None
-    confidence: Literal["high", "medium", "low"]
+    confidence: Literal["high", "medium", "low", "not_checked"]
 
     if model_provider is not None:
         model_ok, detail = await _model_judge(
@@ -88,7 +104,10 @@ async def verify(
         evidence.append(Evidence(kind="model", name="model-judge", ok=model_ok, detail=detail))
         model_passed = model_ok
 
-    if not evidence:
+    if checks_run == 0 and model_passed is None:
+        confidence = "not_checked"
+    elif checks_run == 0:
+        # Model-only verification. Weakest meaningful signal we emit.
         confidence = "low"
     elif model_passed is None:
         confidence = "medium" if deterministic_passed else "low"
@@ -104,6 +123,7 @@ async def verify(
         execution_id=execution_id,
         passed=deterministic_passed,
         deterministic_passed=deterministic_passed,
+        deterministic_checks_run=checks_run,
         model_passed=model_passed,
         confidence=confidence,
         evidence=evidence,

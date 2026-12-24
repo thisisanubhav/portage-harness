@@ -39,6 +39,28 @@ Being honest about what it doesn't do is part of the pitch.
   the oracle sees server state only. But it means a resumed run may
   issue one extra re-observe step before the LLM realises it's past the
   work.
+- **No-duplicate-work on resume is a mechanism, not a guarantee.** The
+  harness restores the checkpoint, declines to replay completed steps,
+  and puts the prior actions in the resumed prompt flagged "already
+  happened — do not repeat them." A model that ignores that flag will
+  still redo consequential work. Enforcing it in code would mean
+  idempotency keys per consequential action, which the mocks don't
+  model and real sites rarely offer.
+
+## Benchmark limits
+
+- **The A/B measures reporting honesty, not throughput.** On tasks where
+  nothing fails, baseline and harness run identical action sequences:
+  recovery only engages on a real failure, and the verifier is post-hoc.
+  The headline number is "the baseline reports success it didn't earn,"
+  not "the harness gets more done."
+- **Scripted provider, not a real LLM, in the committed run.** Scripted
+  mode makes the numbers reproducible and CI-safe, but it also means the
+  benchmark exercises the *harness*, not model quality. A Groq run is one
+  env var away and deliberately not checked in, because free-tier quota
+  is variable and a fabricated trial count would be worse than none.
+- **Five tasks is a small n.** 5 trials × 5 tasks × 2 modes. Enough to
+  demonstrate the mechanism; not enough for a confidence interval.
 
 ## Reliability limits
 
