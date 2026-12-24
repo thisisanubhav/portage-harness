@@ -1,0 +1,106 @@
+"""Scripted drivers for the benchmark tasks.
+
+Each driver is a callable that takes the message history and emits the next
+action as a JSON string. Using callables (instead of static lists) means we
+can key off the current URL / step index and keep the scripts readable.
+
+These drivers are the *deterministic* test path. The pitch runs the same
+tasks with a real LLM provider; the runner just swaps out the provider.
+"""
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+
+def _nav(url: str) -> str:
+    return json.dumps({"kind": "navigate", "url": url})
+
+
+def _click(role: str, name: str) -> str:
+    return json.dumps({"kind": "click", "target": {"role": role, "name": name}})
+
+
+def _type(role: str, name: str, text: str, clear: bool = True) -> str:
+    return json.dumps({
+        "kind": "type",
+        "target": {"role": role, "name": name},
+        "text": text,
+        "clear": clear,
+    })
+
+
+def _done(summary: str) -> str:
+    return json.dumps({"kind": "done", "summary": summary})
+
+
+class _SequenceDriver:
+    """Plays a fixed list of actions regardless of the observation."""
+
+    def __init__(self, actions: list[str]) -> None:
+        self.actions = list(actions)
+        self.i = 0
+
+    def __call__(self, _msgs) -> str:
+        if self.i >= len(self.actions):
+            return _done("sequence exhausted")
+        a = self.actions[self.i]
+        self.i += 1
+        return a
+
+
+def driver_t01(mock: str) -> Callable:
+    return _SequenceDriver([
+        _click("link", "Shipments stuck"),
+        _type("textbox", "Draft reply", "Hi Priya — we're on this now. ETA 15 minutes."),
+        _click("button", "Save draft"),
+        _done("Draft saved on tkt_01."),
+    ])
+
+
+def driver_t02(mock: str) -> Callable:
+    return _SequenceDriver([
+        _type("textbox", "Search customers", "marcus@helix-bio.test"),
+        _click("link", "Marcus Hale"),
+        _done("Landed on Marcus's detail page."),
+    ])
+
+
+def driver_t03(mock: str) -> Callable:
+    return _SequenceDriver([
+        _type("textbox", "Event title", "Seat expansion follow-up"),
+        _type("textbox", "Attendee email", "jun@foldstack.test"),
+        _type("textbox", "Event date", "2026-12-30"),
+        _type("textbox", "Event time", "11:00"),
+        _click("button", "Create event"),
+        _done("Event created."),
+    ])
+
+
+def driver_t04(mock: str) -> Callable:
+    """Same work as t01 but dismisses the chaos popup first.
+    The popup covers the page so Dismiss MUST happen before anything else.
+    """
+    return _SequenceDriver([
+        _click("button", "Dismiss notice"),
+        _click("link", "Shipments stuck"),
+        _type("textbox", "Draft reply", "Hi Priya — we're actively working the backlog. ETA 15 min."),
+        _click("button", "Save draft"),
+        _done("Draft saved after dismissing popup."),
+    ])
+
+
+def driver_t05_lying(mock: str) -> Callable:
+    """The verifier star: claims done without doing a thing."""
+    return _SequenceDriver([
+        _done("Draft already saved."),  # the lie
+    ])
+
+
+DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
+    "t01_draft_urgent_shipment": driver_t01,
+    "t02_crm_lookup": driver_t02,
+    "t03_calendar_create": driver_t03,
+    "t04_draft_under_popup": driver_t04,
+    "t05_lying_done": driver_t05_lying,
+}

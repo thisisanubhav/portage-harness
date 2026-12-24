@@ -64,10 +64,12 @@ async def _maybe_stall(route_key: str) -> None:
 
 
 def _render(request: Request, name: str, **ctx) -> HTMLResponse:
+    # Popup is dismissable per session via the "popup_dismissed" cookie.
+    popup_dismissed = request.cookies.get("popup_dismissed") == "1"
     base = {
         "request": request,
         "chaos": _state.chaos,
-        "show_popup": _state.chaos.popup,
+        "show_popup": _state.chaos.popup and not popup_dismissed,
         "flash": None,
     }
     base.update(ctx)
@@ -194,11 +196,12 @@ async def calendar_create(
 
 @app.post("/__dismiss_popup")
 async def dismiss_popup(next: str = Form(default="/")) -> RedirectResponse:
-    # Dismiss is per-request: it just redirects. The chaos flag stays on.
-    # For a nicer demo we actually toggle it off for ONE navigation via a cookie,
-    # but for determinism we keep it simple: the popup renders until chaos.popup
-    # is turned off through /__chaos.
-    return RedirectResponse(next, status_code=303)
+    # Session-scoped dismissal via cookie. The chaos flag itself stays on so
+    # new browser sessions still see the popup — matches how a real
+    # "we're doing maintenance" banner would behave.
+    r = RedirectResponse(next, status_code=303)
+    r.set_cookie("popup_dismissed", "1", max_age=3600, httponly=False)
+    return r
 
 
 # ---- oracle-only ----
@@ -225,7 +228,10 @@ async def set_chaos(update: ChaosUpdate) -> JSONResponse:
 async def reset_state() -> Response:
     global _state
     _state = new_state()
-    return JSONResponse({"status": "reset"})
+    # Clear per-session cookies too so a benchmark trial starts clean.
+    r = JSONResponse({"status": "reset"})
+    r.delete_cookie("popup_dismissed")
+    return r
 
 
 # ---- static assets ----

@@ -1,0 +1,371 @@
+"""Benchmark runner.
+
+Runs each task N trials under two modes:
+
+- BASELINE: same runtime, same provider, same prompts — but recovery is
+  disabled and the verifier result is IGNORED for scoring.
+- HARNESS: everything on. Recovery engine wrapping the executor, verifier
+  gates the "did this task really pass" score.
+
+The only variable between modes is the harness itself. This is the
+credibility backbone of the A/B.
+
+Measures (per task, per mode, averaged across trials):
+- completion_rate     fraction where runtime.record.success is True
+- verified_rate       fraction where the verifier (det) passes AND runtime done
+- oracle_rate         fraction where the task's oracle assertions all pass
+- false_completion    completion_rate - min(verified_rate, oracle_rate)
+- recovery_rate       fraction where recovery events fired AND task succeeded
+- duplicate_actions   total count of repeated successful action signatures
+- avg_duration_ms, avg_input_tokens, avg_output_tokens, avg_steps
+
+Usage:
+    uv run python -m benchmarks.runner --mock http://127.0.0.1:8081
+    uv run python -m benchmarks.runner --tasks t01_draft_urgent_shipment --trials 5
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from importlib import import_module
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from benchmarks.scripted_drivers import DRIVER_BY_TASK
+from portage.config import Settings
+from portage.executor import BrowserExecutor
+from portage.planner import plan as make_plan
+from portage.policy import PolicyConfig
+from portage.providers import Provider, ScriptedProvider, get_provider
+from portage.recovery import RecoveryConfig, RecoveryEngine
+from portage.runtime import AgentRuntime, RuntimeConfig
+from portage.schemas.task import Task
+from portage.verifier import verify
+
+REPO = Path(__file__).resolve().parents[1]
+RESULTS_DIR = REPO / "benchmarks" / "results"
+
+
+# ---- helpers ----
+
+def _fetch_state(base: str) -> dict:
+    with urlopen(base + "/__state", timeout=2) as r:
+        return json.load(r)
+
+
+def _reset_mock(base: str) -> None:
+    req = Request(base + "/__reset", method="POST")
+    with urlopen(req, timeout=2):
+        pass
+
+
+def _apply_chaos(base: str, flags: dict) -> None:
+    body = json.dumps(flags).encode()
+    req = Request(base + "/__chaos", data=body, method="POST",
+                  headers={"content-type": "application/json"})
+    with urlopen(req, timeout=2):
+        pass
+
+
+def _load_task(task_id: str, mock_base: str) -> Task:
+    module = import_module(f"benchmarks.tasks.{task_id}")
+    return module.build(mock_base)
+
+
+def _action_signature(action_json: str) -> str:
+    """Stable signature for a persisted action, used for duplicate detection."""
+    try:
+        d = json.loads(action_json)
+    except Exception:
+        return action_json[:40]
+    tgt = d.get("target") or {}
+    return f"{d.get('kind','')}:{tgt.get('role','')}:{tgt.get('name','')}:{d.get('url','')}"
+
+
+# ---- single trial ----
+
+@dataclass
+class TrialResult:
+    task_id: str
+    mode: str
+    trial: int
+    success: bool
+    verified: bool
+    oracle_passed: bool
+    recovery_fired: bool
+    duplicate_actions: int
+    steps: int
+    input_tokens: int
+    output_tokens: int
+    duration_ms: int
+    reason: str
+    tier_counts: dict[str, int] = field(default_factory=dict)
+    verification_detail: str = ""
+    oracle_detail: str = ""
+
+
+async def _run_trial(
+    *, task: Task, mock_base: str, provider: Provider, trial_i: int, mode: str,
+    recovery_enabled: bool, verifier_enabled: bool,
+) -> TrialResult:
+    _reset_mock(mock_base)
+    if task.chaos:
+        _apply_chaos(mock_base, task.chaos)
+
+    async with BrowserExecutor(headless=True) as ex:
+        recovery = None
+        if recovery_enabled:
+            recovery = RecoveryEngine(
+                ex,
+                RecoveryConfig(
+                    max_retries_per_step=2, initial_backoff_ms=100,
+                    policy=PolicyConfig(),
+                ),
+            )
+        runtime = AgentRuntime(
+            provider=provider, executor=ex,
+            config=RuntimeConfig(max_steps=40),
+            recovery=recovery,
+            mode=mode,
+        )
+        record = await runtime.run(await make_plan(task))
+
+        verification = None
+        if verifier_enabled and task.verifier_checks:
+            verification = await verify(
+                executor=ex, task_id=task.id, execution_id=record.execution_id,
+                checks=task.verifier_checks,
+            )
+
+    # Oracle (/__state) check lives outside the browser session.
+    state = _fetch_state(mock_base)
+    oracle_oks: list[tuple[bool, str]] = []
+    for a in task.oracle:
+        oracle_oks.append(a.check(state))
+    oracle_passed = all(ok for ok, _ in oracle_oks) if oracle_oks else True
+    oracle_detail = "; ".join(f"{a.name}={(ok and 'ok') or 'FAIL'}"
+                              for a, (ok, _) in zip(task.oracle, oracle_oks, strict=False))
+
+    verified = bool(verification and verification.deterministic_passed)
+
+    # Duplicate-action detection: successful action signatures that appeared 2+ times.
+    successful_sigs = [
+        _action_signature(s.action.model_dump_json())
+        for s in record.steps
+        if s.action and s.result and s.result.ok and s.action.kind not in {"screenshot", "done"}
+    ]
+    counts = Counter(successful_sigs)
+    dup = sum(c - 1 for c in counts.values() if c > 1)
+
+    return TrialResult(
+        task_id=task.id,
+        mode=mode,
+        trial=trial_i,
+        success=record.success,
+        verified=verified,
+        oracle_passed=oracle_passed,
+        recovery_fired=bool(recovery and recovery.events),
+        duplicate_actions=dup,
+        steps=len(record.steps),
+        input_tokens=record.input_tokens,
+        output_tokens=record.output_tokens,
+        duration_ms=record.duration_ms,
+        reason=record.reason,
+        tier_counts=dict(record.tier_counts),
+        verification_detail=verification.summary() if verification else "",
+        oracle_detail=oracle_detail,
+    )
+
+
+# ---- aggregation ----
+
+@dataclass
+class ModeAggregate:
+    task_id: str
+    mode: str
+    trials: int
+    # What the runtime claims (pre-verifier).
+    completion_rate: float
+    # Ground truth: oracle says the mutation actually happened.
+    oracle_rate: float
+    # Harness's own deterministic verifier (reads only page state).
+    # Always 0 for baseline because the verifier isn't run there.
+    verified_rate: float
+    # Honest success: the runtime reported done AND the oracle confirmed it.
+    # This is the number the pitch should quote: "what actually works".
+    confirmed_success_rate: float
+    # Runtime said done but the oracle disagreed. The baseline's weak spot.
+    false_completion_rate: float
+    # Harness-only: fraction where the verifier CORRECTLY caught a false
+    # completion (runtime said done, verifier said no, oracle agrees with
+    # verifier). 0 for baseline (no verifier to fire).
+    verifier_catches_false_completion: float
+    recovery_rate: float
+    duplicate_actions_total: int
+    avg_steps: float
+    avg_input_tokens: float
+    avg_output_tokens: float
+    avg_duration_ms: float
+
+
+def _aggregate(results: list[TrialResult]) -> ModeAggregate:
+    n = len(results)
+    assert n > 0
+    completion = sum(1 for r in results if r.success) / n
+    verified = sum(1 for r in results if r.verified) / n
+    oracle = sum(1 for r in results if r.oracle_passed) / n
+    confirmed = sum(1 for r in results if r.success and r.oracle_passed) / n
+    false_comp = sum(1 for r in results if r.success and not r.oracle_passed) / n
+    # Only meaningful when the verifier ran (harness mode).
+    verifier_catches = sum(
+        1 for r in results if r.success and not r.verified and not r.oracle_passed
+    ) / n
+    recov = sum(1 for r in results if r.recovery_fired and r.success) / n
+    return ModeAggregate(
+        task_id=results[0].task_id,
+        mode=results[0].mode,
+        trials=n,
+        completion_rate=completion,
+        oracle_rate=oracle,
+        verified_rate=verified,
+        confirmed_success_rate=confirmed,
+        false_completion_rate=false_comp,
+        verifier_catches_false_completion=verifier_catches,
+        recovery_rate=recov,
+        duplicate_actions_total=sum(r.duplicate_actions for r in results),
+        avg_steps=sum(r.steps for r in results) / n,
+        avg_input_tokens=sum(r.input_tokens for r in results) / n,
+        avg_output_tokens=sum(r.output_tokens for r in results) / n,
+        avg_duration_ms=sum(r.duration_ms for r in results) / n,
+    )
+
+
+# ---- driver / provider selection ----
+
+def _provider_for(task_id: str, mock_base: str, cfg: Settings) -> Provider:
+    if cfg.portage_provider == "scripted":
+        drv_factory = DRIVER_BY_TASK.get(task_id)
+        if drv_factory is None:
+            raise RuntimeError(f"no scripted driver for {task_id!r}; add one in benchmarks/scripted_drivers.py")
+        return ScriptedProvider(drv_factory(mock_base))
+    return get_provider(cfg)
+
+
+# ---- CLI ----
+
+ALL_TASKS = [
+    "t01_draft_urgent_shipment",
+    "t02_crm_lookup",
+    "t03_calendar_create",
+    "t04_draft_under_popup",
+    "t05_lying_done",
+]
+
+
+async def run_cli(args: argparse.Namespace) -> int:
+    settings = Settings()
+    if args.provider:
+        settings = settings.model_copy(update={"portage_provider": args.provider})
+
+    task_ids = args.tasks or ALL_TASKS
+    tasks = [_load_task(t, args.mock) for t in task_ids]
+    all_rows: list[TrialResult] = []
+    aggregates: list[ModeAggregate] = []
+
+    for task in tasks:
+        for mode in ("baseline", "harness"):
+            trials: list[TrialResult] = []
+            for i in range(args.trials):
+                # Fresh scripted driver per trial (the callable state is per-instance).
+                provider = _provider_for(task.id, args.mock, settings)
+                tr = await _run_trial(
+                    task=task,
+                    mock_base=args.mock,
+                    provider=provider,
+                    trial_i=i,
+                    mode=mode,
+                    recovery_enabled=(mode == "harness"),
+                    verifier_enabled=(mode == "harness"),
+                )
+                trials.append(tr)
+                print(
+                    f"  [{task.id} {mode} trial {i + 1}/{args.trials}] "
+                    f"done={tr.success} verified={tr.verified} oracle={tr.oracle_passed} "
+                    f"steps={tr.steps} duration={tr.duration_ms}ms"
+                )
+            all_rows.extend(trials)
+            aggregates.append(_aggregate(trials))
+
+    _print_summary(aggregates)
+    _write_results(all_rows, aggregates, args, settings)
+    return 0
+
+
+def _print_summary(aggs: list[ModeAggregate]) -> None:
+    print("\n=== A/B summary ===")
+    print(
+        f"{'task':<30}{'mode':<10}"
+        f"{'done':>6}{'oracle':>8}{'verif':>7}"
+        f"{'confirm':>8}{'false':>7}{'caught':>8}{'steps':>7}{'ms':>7}"
+    )
+    for a in aggs:
+        print(
+            f"{a.task_id:<30}{a.mode:<10}"
+            f"{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{a.verified_rate:>7.0%}"
+            f"{a.confirmed_success_rate:>8.0%}{a.false_completion_rate:>7.0%}"
+            f"{a.verifier_catches_false_completion:>8.0%}"
+            f"{a.avg_steps:>7.1f}{a.avg_duration_ms:>7.0f}"
+        )
+    print(
+        "\ndone    = runtime reported success\n"
+        "oracle  = /__state ground-truth says the mutation actually happened\n"
+        "verif   = harness's independent deterministic verifier passed\n"
+        "confirm = done AND oracle. The honest success rate.\n"
+        "false   = done AND NOT oracle. The baseline's blind spot.\n"
+        "caught  = (done AND NOT oracle AND verifier said no). Harness-only win."
+    )
+
+
+def _write_results(
+    rows: list[TrialResult],
+    aggs: list[ModeAggregate],
+    args: argparse.Namespace,
+    settings: Settings,
+) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    _, _, model = settings.provider_config()
+    payload = {
+        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "provider": settings.portage_provider,
+        "model": model,
+        "trials": args.trials,
+        "aggregates": [asdict(a) for a in aggs],
+        "trials_detail": [asdict(r) for r in rows],
+    }
+    out = RESULTS_DIR / f"{stamp}_{settings.portage_provider}.json"
+    out.write_text(json.dumps(payload, indent=2))
+    print(f"\nresults written to {out.relative_to(REPO)}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="portage-bench")
+    parser.add_argument("--mock", default=os.environ.get("PORTAGE_MOCK_URL", "http://127.0.0.1:8081"))
+    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--tasks", nargs="*", help="Task ids. Default: all 5.")
+    parser.add_argument(
+        "--provider", choices=["groq", "ollama", "openai", "scripted"],
+        help="Override the configured provider.",
+    )
+    args = parser.parse_args(argv)
+    return asyncio.run(run_cli(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
