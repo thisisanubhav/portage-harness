@@ -61,20 +61,32 @@ not a failure. See `docs/design.md`.
 - On the four "real work" tasks (t01–t04), baseline and harness both
   reach 100% oracle-confirmed success. Harness also hits 100% verif —
   independently backing up the done claim before anyone else has to.
-- On the honesty-test task (t05) the scripted agent CLAIMS success
-  without doing anything. **Baseline reports 100% done, oracle 0%
-  confirmed, false_completion 100%** — the baseline lies with a straight
-  face. **Harness verifier catches 100% of these.** This is the
-  measurable payoff of the independent verifier.
+- t05 is a **fault-injection** test, not a real-model finding. A scripted
+  driver deliberately claims `done` on step 1 without acting — a planted
+  liar, the same category of controlled fault as `/__chaos` selector
+  drift. **Baseline reports 100% done, oracle 0% confirmed,
+  false_completion 100%; the harness verifier catches 100%.** This is the
+  measurable payoff of the independent verifier against a known fault.
 
-The baseline's completion rate is only honest when it happens to match
-reality. A production deployment deciding "did this run work?" on the
-baseline's output would be wrong on 1 of these 6 tasks (17%).
+What t05 does **not** show: that real models lie this often. In the
+committed real-model run (`*_groq.json`) the model produced zero false
+completions across all six tasks — so the verifier had nothing to catch.
+t05 proves the catch mechanism works; it is a crash-test wall, driven
+into on purpose. A task that provokes genuine over-claiming under a real
+model is on the roadmap.
+
+Read against the scripted canonical, a deployment that trusted the
+baseline's own "done" would be wrong on 1 of these 6 tasks (17%) — but
+that 1 is the injected fault, so read it as "the verifier is what stands
+between you and a planted false completion," not as a measured real-model
+error rate.
 
 ### What this A/B does NOT show
 
-On tasks where nothing fails, **baseline and harness execute identical
-action sequences.** The recovery engine only engages on an actual failure,
+Under the **scripted** provider, on tasks where nothing fails, baseline
+and harness execute **identical** action sequences. (Under a real model
+they sample independently — see the Groq capability run below.) The
+recovery engine only engages on an actual failure,
 and the verifier runs after the agent stops. So this comparison measures
 **reporting honesty**, not throughput — it does not show the harness
 completing more work, and the equal `done`/`oracle` columns on t01–t04 are
@@ -82,6 +94,24 @@ the evidence of that, not a weakness in the setup.
 
 Demonstrating recovery-driven throughput gains needs tasks that fail
 mid-run under a real LLM. That's on the roadmap and is not claimed here.
+
+## Real-model capability run (Groq)
+
+Alongside the scripted canonical there's a real-model run against Groq
+(`qwen/qwen3.8-27b`) in `results/*_groq.json`. It is a **capability check**
+(n=1 per cell), not a powered A/B.
+
+On a free Groq key (7k tokens/min) the budget ran out partway, so 5 of 12
+cells completed: **t01 and t02 in both modes, t03 baseline — all `done`,
+all oracle-confirmed, every resolved target at the `role+name` tier, zero
+false completions.** The other 7 cells hit the rate limit and are recorded
+as `provider_error` → dropped from the denominator and flagged, not counted
+as task failures (this is what the `infra` drop and the `n` column are for).
+
+The run also forced two real fixes: the stale default model (`llama-3.3-70b`,
+now gone from Groq) is caught at startup, and a 429 is no longer fatal — the
+client retries honoring `retry-after`. A full 12/12 sweep needs a paid tier
+or a smaller page snapshot; the capability claim holds on the cells that ran.
 
 ## Tasks
 

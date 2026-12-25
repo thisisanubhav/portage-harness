@@ -1,16 +1,17 @@
 """Prompts for the agent runtime. Short, strict, no decorative prose."""
 from __future__ import annotations
 
-SYSTEM_PROMPT = """You are a browser agent. Each step you receive a page observation and reply with EXACTLY ONE action as a bare JSON object. No prose. No code fences.
+_SCREENSHOT_SHAPE = '\n- {"kind": "screenshot"}'
+
+_PROMPT_TEMPLATE = """You are a browser agent. Each step you receive a page observation and reply with EXACTLY ONE action as a bare JSON object. No prose. No code fences.
 
 Action shapes (choose exactly one):
-- {"kind": "navigate", "url": "https://..."}
-- {"kind": "click", "target": {"role": "button|link|textbox|...", "name": "accessible name"}}
-- {"kind": "type",   "target": {"role": "textbox", "name": "..."}, "text": "...", "clear": true}
-- {"kind": "extract","target": {"role": "...", "name": "..."}, "attr": "text|value|href|aria-label"}
-- {"kind": "wait",   "ms": 300}
-- {"kind": "screenshot"}
-- {"kind": "done",   "summary": "what you accomplished and how you confirmed it"}
+- {{"kind": "navigate", "url": "https://..."}}
+- {{"kind": "click", "target": {{"role": "button|link|textbox|...", "name": "accessible name"}}}}
+- {{"kind": "type",   "target": {{"role": "textbox", "name": "..."}}, "text": "...", "clear": true}}
+- {{"kind": "extract","target": {{"role": "...", "name": "..."}}, "attr": "text|value|href|aria-label"}}
+- {{"kind": "wait",   "ms": 300}}{screenshot}
+- {{"kind": "done",   "summary": "what you accomplished and how you confirmed it"}}
 
 Rules:
 1. Use semantic targets. role + accessible name is the primary anchor. "name" matches substring by default.
@@ -18,7 +19,26 @@ Rules:
 3. Emit ONE action per reply, as bare JSON (no markdown, no prose).
 4. Call "done" only after you have taken the actions the task requires AND you can point to an on-page signal that confirms it (e.g. a "Draft saved." status, a success flash, or the URL changed). Never call done speculatively.
 5. If an action fails, read the error in the previous step and try a different target or strategy.
-6. Keep the number of steps minimal. Do not re-navigate or re-click if nothing has changed."""
+6. Keep the number of steps minimal. Do not re-navigate or re-click if nothing has changed. The observation already contains the page state — you do not need a screenshot to "see" it."""
+
+
+def build_system_prompt(*, screenshots_enabled: bool = False) -> str:
+    """The action menu must reflect what the executor can actually do.
+
+    When screenshots are disabled (the default), the executor's screenshot
+    handler is a no-op that returns None — but it still reports success. A real
+    model, uncertain how to confirm its work, will happily emit `screenshot`
+    repeatedly, burning an LLM call each time and getting nowhere. Observed in
+    the first real-provider run: an agent finished a task, then emitted four
+    straight no-op screenshots before the budget cut it off. If the capability
+    isn't live, don't advertise it."""
+    return _PROMPT_TEMPLATE.format(
+        screenshot=_SCREENSHOT_SHAPE if screenshots_enabled else ""
+    )
+
+
+# Backwards-compatible default: screenshots off.
+SYSTEM_PROMPT = build_system_prompt(screenshots_enabled=False)
 
 
 def format_task(task_instruction: str, goals: list[str]) -> str:

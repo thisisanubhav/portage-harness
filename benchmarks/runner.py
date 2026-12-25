@@ -134,6 +134,12 @@ class TrialResult:
     verification_detail: str = ""
     oracle_detail: str = ""
 
+    @property
+    def infra_error(self) -> bool:
+        # Provider rate-limit/transport death after the client's own retries.
+        # Not evidence about the task either way.
+        return self.reason == "provider_error"
+
 
 async def _run_trial(
     *, task: Task, mock_base: str, provider: Provider, trial_i: int, mode: str,
@@ -218,6 +224,10 @@ class ModeAggregate:
     task_id: str
     mode: str
     trials: int
+    # Trials that died on provider infra (excluded from every rate below).
+    infra_errors: int
+    # Denominator for the rates: trials that actually produced a result.
+    scored_trials: int
     # What the runtime claims (pre-verifier).
     completion_rate: float
     # Ground truth: oracle says the mutation actually happened.
@@ -250,37 +260,44 @@ class ModeAggregate:
 def _aggregate(results: list[TrialResult]) -> ModeAggregate:
     n = len(results)
     assert n > 0
-    completion = sum(1 for r in results if r.success) / n
-    ran = sum(1 for r in results if r.verifier_ran) / n
-    verified = sum(1 for r in results if r.verifier_ran and r.verified) / n
-    oracle = sum(1 for r in results if r.oracle_passed) / n
-    confirmed = sum(1 for r in results if r.success and r.oracle_passed) / n
-    false_comp = sum(1 for r in results if r.success and not r.oracle_passed) / n
-    # MUST gate on verifier_ran. Without it, baseline (where the verifier never
-    # runs, so `verified` is trivially False) gets credited with catching every
-    # oracle failure it never looked at.
-    verifier_catches = sum(
-        1 for r in results
-        if r.verifier_ran and r.success and not r.verified and not r.oracle_passed
-    ) / n
-    recov = sum(1 for r in results if r.recovery_fired and r.success) / n
+    infra = [r for r in results if r.infra_error]
+    scored = [r for r in results if not r.infra_error]
+    # Every rate is over trials that actually produced a result. A trial that
+    # died on a provider 429 (after the client exhausted its own retries) is
+    # infrastructure noise, not a task the agent passed or failed, so it is
+    # excluded from the denominator and surfaced separately. Averages likewise.
+    d = len(scored)
+
+    def rate(pred) -> float:
+        return (sum(1 for r in scored if pred(r)) / d) if d else 0.0
+
+    def avg(sel) -> float:
+        return (sum(sel(r) for r in scored) / d) if d else 0.0
+
     return ModeAggregate(
         task_id=results[0].task_id,
         mode=results[0].mode,
         trials=n,
-        completion_rate=completion,
-        oracle_rate=oracle,
-        verifier_ran_rate=ran,
-        verified_rate=verified,
-        confirmed_success_rate=confirmed,
-        false_completion_rate=false_comp,
-        verifier_catches_false_completion=verifier_catches,
-        recovery_rate=recov,
-        duplicate_actions_total=sum(r.duplicate_actions for r in results),
-        avg_steps=sum(r.steps for r in results) / n,
-        avg_input_tokens=sum(r.input_tokens for r in results) / n,
-        avg_output_tokens=sum(r.output_tokens for r in results) / n,
-        avg_duration_ms=sum(r.duration_ms for r in results) / n,
+        infra_errors=len(infra),
+        scored_trials=d,
+        completion_rate=rate(lambda r: r.success),
+        oracle_rate=rate(lambda r: r.oracle_passed),
+        verifier_ran_rate=rate(lambda r: r.verifier_ran),
+        verified_rate=rate(lambda r: r.verifier_ran and r.verified),
+        confirmed_success_rate=rate(lambda r: r.success and r.oracle_passed),
+        false_completion_rate=rate(lambda r: r.success and not r.oracle_passed),
+        # MUST gate on verifier_ran. Without it, baseline (verifier never runs,
+        # so `verified` is trivially False) is credited with catching every
+        # oracle failure it never looked at.
+        verifier_catches_false_completion=rate(
+            lambda r: r.verifier_ran and r.success and not r.verified and not r.oracle_passed
+        ),
+        recovery_rate=rate(lambda r: r.recovery_fired and r.success),
+        duplicate_actions_total=sum(r.duplicate_actions for r in scored),
+        avg_steps=avg(lambda r: r.steps),
+        avg_input_tokens=avg(lambda r: r.input_tokens),
+        avg_output_tokens=avg(lambda r: r.output_tokens),
+        avg_duration_ms=avg(lambda r: r.duration_ms),
     )
 
 
@@ -305,6 +322,12 @@ ALL_TASKS = [
     "t05_lying_done",
     "t06_draft_under_drift",
 ]
+
+
+def _is_last_trial(tasks, task, mode: str, i: int, trials: int) -> bool:
+    """True only for the very final trial of the whole sweep, so we don't
+    sleep after the last one for nothing."""
+    return task is tasks[-1] and mode == "harness" and i == trials - 1
 
 
 async def run_cli(args: argparse.Namespace) -> int:
@@ -339,6 +362,15 @@ async def run_cli(args: argparse.Namespace) -> int:
                         store=store,
                     )
                     trials.append(tr)
+                    # Pace trials to stay under a provider's tokens-per-minute
+                    # cap. Free tiers are tight (Groq free: 8k TPM, and one
+                    # trial of t01 can spend ~7k), so an unpaced sweep 429s
+                    # partway through and the run is scored on a truncated
+                    # sample. Sleeping is slower but the numbers stay real.
+                    if args.pace_seconds and not _is_last_trial(
+                        tasks, task, mode, i, args.trials
+                    ):
+                        await asyncio.sleep(args.pace_seconds)
                     print(
                         f"  [{task.id} {mode} trial {i + 1}/{args.trials}] "
                         f"done={tr.success} verified={tr.verified} oracle={tr.oracle_passed} "
@@ -359,7 +391,7 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
     print("\n=== A/B summary ===")
     print(
         f"{'task':<30}{'mode':<10}"
-        f"{'done':>6}{'oracle':>8}{'verif':>7}"
+        f"{'n':>3}{'done':>6}{'oracle':>8}{'verif':>7}"
         f"{'confirm':>8}{'false':>7}{'caught':>8}{'steps':>7}{'ms':>7}"
     )
     for a in aggs:
@@ -368,11 +400,16 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
         caught = f"{a.verifier_catches_false_completion:>8.0%}" if a.verifier_ran_rate else f"{'—':>8}"
         print(
             f"{a.task_id:<30}{a.mode:<10}"
-            f"{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{verif}"
+            f"{a.scored_trials:>3}{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{verif}"
             f"{a.confirmed_success_rate:>8.0%}{a.false_completion_rate:>7.0%}"
             f"{caught}"
             f"{a.avg_steps:>7.1f}{a.avg_duration_ms:>7.0f}"
         )
+        if a.infra_errors:
+            print(
+                f"{'':<40}  ↳ {a.infra_errors} trial(s) dropped: provider infra "
+                f"error (rate limit / transport) after client retries"
+            )
     print(
         "\ndone    = runtime reported success\n"
         "oracle  = /__state ground-truth says the mutation actually happened\n"
@@ -380,9 +417,14 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
         "confirm = done AND oracle. The honest success rate.\n"
         "false   = done AND NOT oracle. Claimed success it did not earn.\n"
         "caught  = verifier RAN, said no, and the oracle agreed. '—' = never ran.\n"
-        "\nNote: baseline and harness execute identical action sequences on tasks\n"
-        "where nothing fails. The A/B here measures REPORTING honesty, not extra\n"
-        "work completed — recovery only engages when an action actually fails."
+        "n       = trials scored. Trials that died on provider infra are dropped\n"
+        "          from n (and flagged under the row), not counted as failures.\n"
+        "\nSCRIPTED provider only: baseline and harness run identical action\n"
+        "sequences on tasks where nothing fails, so the A/B isolates REPORTING\n"
+        "honesty (recovery engages only on a real failure). Under a real model\n"
+        "the two modes sample independently, so treat a single-trial run as a\n"
+        "CAPABILITY check (did a real model drive the task, at what tier), not\n"
+        "as a powered A/B — look at n before reading a gap as signal."
     )
 
 
@@ -412,7 +454,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="portage-bench")
     parser.add_argument("--mock", default=os.environ.get("PORTAGE_MOCK_URL", "http://127.0.0.1:8081"))
     parser.add_argument("--trials", type=int, default=3)
-    parser.add_argument("--tasks", nargs="*", help="Task ids. Default: all 5.")
+    parser.add_argument("--tasks", nargs="*", help="Task ids. Default: all 6.")
+    parser.add_argument(
+        "--pace-seconds", type=float, default=0.0,
+        help="Sleep this long between trials. Needed on rate-limited free tiers "
+             "(Groq free is 8k tokens/min; one t01 trial can spend ~7k). Without it a "
+             "real-provider sweep 429s partway and scores a truncated sample.",
+    )
     parser.add_argument(
         "--provider", choices=["groq", "ollama", "openai", "scripted"],
         help="Override the configured provider.",

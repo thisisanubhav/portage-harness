@@ -18,6 +18,10 @@ from portage.providers.scripted import ScriptEnded
 pytestmark = pytest.mark.asyncio
 
 
+async def _record(waits: list, s: float) -> None:
+    waits.append(s)
+
+
 def _ok_response(content: str, model: str = "test-model") -> httpx.Response:
     return httpx.Response(
         200,
@@ -71,12 +75,64 @@ async def test_openai_compat_raises_on_non_2xx() -> None:
     transport = httpx.MockTransport(lambda req: httpx.Response(429, text="rate limited"))
     p = OpenAICompatibleProvider(
         name="groq", base_url="https://x.test/v1", api_key="k", model="m",
-        transport=transport,
+        transport=transport, max_retries=0,  # exhaust immediately; assert the raise
     )
     with pytest.raises(ProviderError) as exc:
         await p.complete([Message(role="user", content="x")])
     assert exc.value.status == 429
     assert "rate limited" in exc.value.body
+
+
+async def test_retries_transient_429_then_succeeds() -> None:
+    calls = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429, text="rate limited")
+        return _ok_response("recovered")
+
+    waits: list[float] = []
+    p = OpenAICompatibleProvider(
+        name="groq", base_url="https://x.test/v1", api_key="k", model="m",
+        transport=httpx.MockTransport(handler),
+        sleep=lambda s: _record(waits, s),  # no real sleep
+    )
+    r = await p.complete([Message(role="user", content="x")])
+    assert r.content == "recovered"
+    assert calls["n"] == 3          # 2 failures + 1 success
+    assert len(waits) == 2          # slept before each retry
+
+
+async def test_honors_retry_after_from_body() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        if not handler.__dict__.setdefault("done", False):
+            handler.done = True
+            return httpx.Response(429, text="Rate limit reached. Please try again in 3.5s.")
+        return _ok_response("ok")
+
+    waits: list[float] = []
+    p = OpenAICompatibleProvider(
+        name="groq", base_url="https://x.test/v1", api_key="k", model="m",
+        transport=httpx.MockTransport(handler),
+        sleep=lambda s: _record(waits, s),
+    )
+    r = await p.complete([Message(role="user", content="x")])
+    assert r.content == "ok"
+    assert waits == [3.5]           # used the server-suggested wait, not backoff
+
+
+async def test_gives_up_after_max_retries_on_persistent_429() -> None:
+    waits: list[float] = []
+    p = OpenAICompatibleProvider(
+        name="groq", base_url="https://x.test/v1", api_key="k", model="m",
+        transport=httpx.MockTransport(lambda req: httpx.Response(429, text="nope")),
+        max_retries=3, sleep=lambda s: _record(waits, s),
+    )
+    with pytest.raises(ProviderError) as exc:
+        await p.complete([Message(role="user", content="x")])
+    assert exc.value.status == 429
+    assert len(waits) == 3          # 3 retries, then raise
 
 
 async def test_openai_compat_list_models() -> None:

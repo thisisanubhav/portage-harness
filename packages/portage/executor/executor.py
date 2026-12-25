@@ -145,6 +145,15 @@ class BrowserExecutor:
                     await self.page.wait_for_timeout(ms)
                     return self._ok("wait", duration_ms=self._ms(t0))
                 case Screenshot():
+                    if self.screenshots_dir is None:
+                        # Not a silent no-op: tell the model so it stops asking.
+                        # The observation it already has carries the page state,
+                        # and a real failure lets the loop detector catch repeats.
+                        return self._err(
+                            "screenshot",
+                            "screenshots are disabled; the observation already contains the page state",
+                            self._ms(t0),
+                        )
                     path = await self._maybe_shot()
                     return self._ok("screenshot", screenshot_path=path, duration_ms=self._ms(t0))
                 case Done(summary=summary):

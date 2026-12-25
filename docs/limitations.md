@@ -31,7 +31,17 @@ Being honest about what it doesn't do is part of the pitch.
   and is on the next-steps list.
 - **Recovery engine does not synthesize.** On a failure it retries the
   same action; the LLM gets to try a different approach on the next step.
-  A bad LLM in a loop is caught by loop detection, not creative retry.
+  A bad LLM in a loop of *failing* actions is caught by loop detection,
+  not creative retry.
+- **Loop detection only sees failed repeats.** The detector counts
+  identical *failing* actions. An agent that repeats a *successful*
+  no-op — observed in the first real-model run, where a model emitted
+  `screenshot` several times after finishing the task — is invisible to
+  it and is only bounded by `max_steps`. We mitigated the specific case
+  (the screenshot action is no longer offered when screenshots are off,
+  and when offered-but-disabled it now returns a real error so the
+  detector can see the repeat), but repeated *successful* actions in
+  general remain uncaught.
 - **Model judge is model-quality-dependent.** It's explicitly a secondary
   signal. Confidence drops to `medium` when it disagrees with the
   deterministic verifier; the deterministic result always wins. On a
@@ -55,16 +65,28 @@ Being honest about what it doesn't do is part of the pitch.
 
 ## Benchmark limits
 
-- **The A/B measures reporting honesty, not throughput.** On tasks where
-  nothing fails, baseline and harness run identical action sequences:
-  recovery only engages on a real failure, and the verifier is post-hoc.
-  The headline number is "the baseline reports success it didn't earn,"
-  not "the harness gets more done."
-- **Scripted provider, not a real LLM, in the committed run.** Scripted
-  mode makes the numbers reproducible and CI-safe, but it also means the
-  benchmark exercises the *harness*, not model quality. A Groq run is one
-  env var away and deliberately not checked in, because free-tier quota
-  is variable and a fabricated trial count would be worse than none.
+- **The scripted A/B measures reporting honesty, not throughput.** On
+  tasks where nothing fails, baseline and harness run identical action
+  sequences: recovery only engages on a real failure, and the verifier is
+  post-hoc. The headline is "the baseline reports success it didn't
+  earn," not "the harness gets more done." This framing is only valid
+  for the scripted provider; under a real model the two modes sample
+  independently, so the committed Groq run is a single-trial capability
+  check, not a powered comparison.
+- **t05's catch rate is fault injection, not a real-model result.** The
+  100% false-completion that the verifier catches in t05 comes from a
+  scripted driver that deliberately claims `done` without acting — the
+  same category of controlled fault as `/__chaos`. In the committed
+  real-model run, the model produced **zero** false completions across
+  all six tasks, so the verifier had nothing to catch. The t05 number
+  proves the mechanism works; it is not evidence that real models lie on
+  this task set. A task that provokes genuine over-claiming under a real
+  model is on the roadmap.
+- **The committed scripted run exercises the harness, not model quality.**
+  Scripted mode is deterministic and CI-safe; it proves the plumbing, not
+  that a model reasons well. A real-model Groq run is committed alongside
+  it (`*_groq.json`) as a capability check — see the next point for why it
+  is not a powered A/B.
 - **Six tasks is a small n.** 5 trials x 6 tasks x 2 modes. Enough to
   demonstrate the mechanism; not enough for a confidence interval.
 

@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 from portage.executor import BrowserExecutor
-from portage.schemas.actions import Click, Extract, Navigate, Target, Type
+from portage.schemas.actions import Click, Extract, Navigate, Screenshot, Target, Type
 
 
 def _state(base: str) -> dict:
@@ -123,3 +123,24 @@ async def test_tier_counts_record_each_resolution(reset_mock: str) -> None:
         await ex.step(Click(target=Target(role="button", name="Save draft")))
         counts = ex.tier_counts
         assert counts.get("role+name", 0) >= 2
+
+
+@pytest.mark.asyncio
+async def test_screenshot_action_errors_when_disabled(reset_mock: str) -> None:
+    """With no screenshots_dir, the screenshot action is a real failure, not a
+    silent success. The model needs the feedback, and a genuine ok=False lets
+    the failure-based loop detector catch an agent that keeps asking."""
+    async with BrowserExecutor(headless=True) as ex:  # no screenshots_dir
+        await ex.step(Navigate(url=f"{reset_mock}/inbox"))
+        r = await ex.step(Screenshot())
+    assert r.ok is False
+    assert "disabled" in (r.error or "")
+
+
+@pytest.mark.asyncio
+async def test_screenshot_action_succeeds_when_enabled(reset_mock: str, tmp_path) -> None:
+    async with BrowserExecutor(headless=True, screenshots_dir=tmp_path) as ex:
+        await ex.step(Navigate(url=f"{reset_mock}/inbox"))
+        r = await ex.step(Screenshot())
+    assert r.ok is True
+    assert r.screenshot_path is not None

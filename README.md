@@ -62,7 +62,7 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
 
-**75 tests. Run `uv run pytest`.**
+**83 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
@@ -114,21 +114,70 @@ Read this way:
   makes this mean something is `test_css_target_breaks_under_drift`: a
   CSS-targeted action against the *same* drift fails. Without that control,
   a page that never actually drifted would also pass.
-- On the honesty test (t05), the baseline reports 100% success it didn't
-  earn. The oracle shows 0% confirmed. The harness verifier catches 100% of
-  these false completions. **A production deployment deciding "did this
-  work?" from the baseline's own report would be wrong on 1 of these 6
-  tasks.**
+- t05 is a **fault-injection** test, not a real-model finding. A scripted
+  driver deliberately claims `done` on step 1 without acting — a planted
+  liar, the same category of controlled fault as `/__chaos` drift. The
+  baseline accepts the lie (0% oracle-confirmed, 100% false completion);
+  the harness verifier catches 100%. This proves the catch **mechanism**
+  against a known fault. It is **not** a claim that real models lie this
+  often — in the committed real-model run they produced zero false
+  completions (see *Real-model capability run* below). Read t05 as a
+  crash-test wall, driven into on purpose.
 
-**What this A/B does and does not measure.** On tasks where nothing fails,
-baseline and harness execute *identical* action sequences — the recovery
-engine only engages on an actual failure, and the verifier runs after the
-fact. So these numbers measure **reporting honesty**, not extra work
-completed. That is the claim being made. A benchmark showing the harness
-finishing *more* work would need tasks that fail mid-run against a real LLM,
-which is on the roadmap and not claimed here.
+**What this scripted A/B measures.** On tasks where nothing fails, baseline
+and harness execute *identical* action sequences — recovery only engages on
+an actual failure, and the verifier runs after the fact. So these numbers
+measure **reporting honesty**, not throughput, and this framing holds only
+for the scripted provider (under a real model the two modes sample
+independently). A benchmark showing the harness finishing *more* work would
+need tasks that fail mid-run against a real LLM — on the roadmap, not
+claimed here.
 
 How columns are defined is in [`benchmarks/README.md`](benchmarks/README.md).
+
+### Real-model capability run
+
+The table above is the scripted provider — deterministic and CI-safe, but it
+proves the plumbing, not that a model reasons. So there's also a real-model
+run against Groq (`qwen/qwen3.8-27b`), committed at
+[`benchmarks/results/*_groq.json`](benchmarks/results/).
+
+Treat it as a **capability check, not a powered A/B** (n=1 per cell, and a
+real model samples). On a free Groq key the 7k-tokens/min cap exhausted the
+budget partway, so 5 of 12 cells completed before the rest hit the wall:
+
+```
+task                       mode      n   done  oracle  verif   tier
+t01_draft_urgent_shipment  baseline  1   100%   100%     —     role+name
+t01_draft_urgent_shipment  harness   1   100%   100%   100%    role+name
+t02_crm_lookup             baseline  1   100%   100%     —     role+name
+t02_crm_lookup             harness   1   100%   100%   100%    role+name
+t03_calendar_create        baseline  1   100%   100%     —     role+name
+(7 remaining cells: provider rate-limit, dropped as infra — NOT failures)
+```
+
+What it does show, on real inference:
+
+- A real model drove three distinct tasks end to end. **Every resolved
+  target won at the `role+name` tier** — zero CSS fallbacks — which is the
+  central reliability claim, now on a real model rather than a script.
+- **Zero false completions** across every scored cell. The verifier
+  independently confirmed the two harness cells. (This is also why t05's
+  catch number is a *fault-injection* result, not a real-model one — see
+  the t05 note above and `docs/limitations.md`.)
+
+What it does **not** show: a full 12-cell sweep. The free tier can't sustain
+it. Two things the run surfaced and the harness now handles:
+
+1. **The default model 404'd.** `llama-3.3-70b-versatile` is gone from Groq's
+   catalog; the client lists models at startup so you see this immediately.
+2. **A rate-limit 429 used to be fatal**, even when its own body said "try
+   again in 3.9s." The provider client now does bounded retries honoring
+   `retry-after`, and trials that still die on provider infra are dropped
+   from the denominator and flagged — never scored as a task the agent
+   failed. That infra-vs-task line is visible in the `n` column above:
+   5 cells scored, 7 infra-dropped.
+
 
 ## Quick start
 
@@ -151,6 +200,12 @@ cp .env.example .env
 
 # Run the benchmarks (writes to SQLite, dashboard picks it up live)
 PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner --trials 5
+
+# Against a real model (Groq). A free key is rate-limited (~7k tokens/min),
+# and one trial of a drafting task spends ~7k, so pace the trials or you'll
+# 429 partway through. Pick a model your key can see (gpt-oss-120b 404s on
+# some accounts — the client lists models at startup):
+PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner --trials 1 --pace-seconds 50
 ```
 
 Then open the dashboard and watch the executions populate. Every row is a

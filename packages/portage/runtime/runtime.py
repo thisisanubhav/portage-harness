@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from portage.providers import Message, Provider
-from portage.runtime.prompts import SYSTEM_PROMPT, format_step_user_message
+from portage.providers.openai_compat import ProviderError
+from portage.runtime.prompts import build_system_prompt, format_step_user_message
 from portage.schemas.actions import (
     Action,
     ActionResult,
@@ -181,6 +182,11 @@ class AgentRuntime:
         self.store = store
         self.recovery = recovery
         self.mode = mode
+        # Built once from config: the action menu must match what the
+        # executor can actually do this run (see build_system_prompt).
+        self._system_prompt = build_system_prompt(
+            screenshots_enabled=self.config.screenshots
+        )
 
     async def _dispatch(self, action: Action, step_index: int) -> ActionResult:
         if self.recovery is not None:
@@ -249,7 +255,7 @@ class AgentRuntime:
                 plan.task.instruction, plan.goals, last_obs.snapshot, history
             )
             messages = [
-                Message(role="system", content=SYSTEM_PROMPT),
+                Message(role="system", content=self._system_prompt),
                 Message(role="user", content=user_msg),
             ]
             t_reason = time.monotonic()
@@ -257,9 +263,17 @@ class AgentRuntime:
                 completion = await self.provider.complete(
                     messages, json=True, temperature=self.config.temperature
                 )
+            except ProviderError as e:
+                # Infrastructure, not the agent's doing: the client already
+                # retried/backed off and still could not reach the model. Mark
+                # it distinctly so the benchmark scorer counts it as infra, not
+                # as a task the agent failed.
+                record.reason = "provider_error"
+                record.summary = f"provider error: {e}"
+                break
             except Exception as e:
                 record.reason = "fatal"
-                record.summary = f"provider error: {e}"
+                record.summary = f"error: {e}"
                 break
             reason_ms = int((time.monotonic() - t_reason) * 1000)
             record.input_tokens += completion.input_tokens

@@ -20,13 +20,22 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner \
 
 Say:
 
-> "t05 is paired with an agent that says 'done' on step 1 without doing
-> anything. Baseline accepts it. The harness's verifier should catch it."
+> "t05 is a fault-injection test. I pair the runtime with a scripted
+> driver that says 'done' on step 1 without doing anything — a planted
+> liar, the same idea as injecting selector drift. Baseline accepts the
+> claim; the harness verifier should catch it."
 
 Switch to dashboard. Point at the row.
 
 > "Baseline: 100% done, 0% confirmed, 100% false completion.
 > Harness: 100% caught."
+
+Be honest about what it is and isn't:
+
+> "This proves the verifier catches a false completion. It does NOT
+> claim real models lie this often — in my real-model run the model
+> produced zero false completions on these tasks. t05 tests the
+> mechanism, the way a crash test needs a wall you drive into on purpose."
 
 ## 0:25 — Run the clean cross-app demo (20s)
 
@@ -127,7 +136,7 @@ Green.
 
 ## 1:20 — Close (10s)
 
-> "75 tests. One SQLite. One machine. The harness itself is small enough to
+> "83 tests. One SQLite. One machine. The harness itself is small enough to
 > read in an afternoon: ~2,300 lines of Python under packages/portage. The
 > real numbers, not slides. If you want the primitive under your Browser
 > app, this is what I think it looks like."
