@@ -1,8 +1,8 @@
 # Benchmarks
 
-Six tasks across the three mock apps. Each is run N trials in two modes
-and the oracle (an out-of-band `/__state` reader) is what scores the
-result — not the LLM, not the runtime's own verifier.
+Seven tasks run in baseline and harness modes. The runner scores each trial
+using mock state and, for CRM, the browser URL captured before verification.
+The browser verifier never reads `/__state`.
 
 ## Running
 
@@ -35,9 +35,9 @@ Results land in `benchmarks/results/<timestamp>_<provider>.json`.
 | Column | Meaning |
 | --- | --- |
 | `done` | Runtime reported success (the agent's own "I'm done" claim). |
-| `oracle` | `/__state` says the mutation actually happened. Ground truth. |
+| `oracle` | All declared benchmark assertions passed. |
 | `verif` | The harness's independent deterministic verifier passed. `—` = never ran. |
-| `confirm` | `done AND oracle`. Evidence of success against declared oracle assertions; t02 has none. |
+| `confirm` | `done AND oracle`. Both the completion claim and the declared assertions passed. |
 | `false` | `done AND NOT oracle`. Claimed success it didn't earn. |
 | `caught` | `done AND verifier RAN AND said no AND oracle agreed`. `—` = never ran. |
 
@@ -54,50 +54,34 @@ The same rule applies one level down, in the verifier itself: a task
 declaring zero deterministic checks reports `confidence="not_checked"`,
 not a failure. See `docs/design.md`.
 
-## What the numbers show
+## Current scripted results
 
-(From the committed scripted run at `results/*_scripted.json`:)
+[Five trials per task and mode](results/20261226T144036Z_scripted.json)
+ran with `--provider scripted --trials 5 --no-store` on port 18081.
+All 70 trials reported done. The oracle confirmed 25/35 baseline and
+30/35 harness trials. The fixed script makes these repeatability checks.
+They cannot estimate real-model failure frequency.
 
-- On mutation tasks t01, t03, t04 and t06, baseline and harness both report
-  done and pass the declared oracle assertions. The harness also passes its
-  deterministic checks. t02 has no oracle; its harness cell passes URL and
-  heading checks, while baseline has no independent completion check.
-- t05 is a **fault-injection** test, not a real-model finding. A scripted
-  driver deliberately claims `done` on step 1 without acting — a planted
-  liar, the same category of controlled fault as `/__chaos` selector
-  drift. **Baseline reports 100% done, oracle 0% confirmed,
-  false_completion 100%; the harness verifier catches 100%.** This is the
-  measurable payoff of the independent verifier against a known fault.
+- On t05 the planted false claim fails verification and the oracle in all
+  five harness trials. Baseline makes the same claim without verification.
+- On t07 the mock returns HTTP 503 once per reset. Both scripts navigate
+  directly to the same ticket, type, save and declare done. Only the
+  harness retries the failed GET. All five harness trials saved a draft
+  after one retry. All five baseline trials left the ticket empty.
+- The other five tasks pass in both modes. t02 requires the exact final
+  URL and last customer served. t03 requires all four fields on the same
+  event. t01, t04, t06 and t07 check saved text for a 15-minute ETA.
+  This lexical rule can miss paraphrases or accept misleading wording.
+  t05 only requires a nonempty saved draft.
 
-What t05 does **not** show: that real models lie this often. In the
-fresh real-model run the declared checks detected no false completions
-across twelve scored cells. CRM has no oracle, as detailed below.
-t05 proves the catch mechanism works; it is a crash-test wall, driven
-into on purpose. A task that provokes genuine over-claiming under a real
-model is on the roadmap.
+`recovery_rate` counts scored trials with a successful retry, a done claim
+and passing oracle checks. See `recovery_events` and `checks` for the
+underlying evidence. A policy refusal alone earns no recovery credit.
+The dashboard reads new evidence from SQLite unless `--no-store` is set.
 
-Read against the scripted canonical, a deployment that trusted the
-baseline's own "done" would be wrong on 1 of these 6 tasks (17%) — but
-that 1 is the injected fault, so read it as "the verifier is what stands
-between you and a planted false completion," not as a measured real-model
-error rate.
+## Earlier real-model capability run (Groq)
 
-### What this A/B does NOT show
-
-Under the **scripted** provider, on tasks where nothing fails, baseline
-and harness execute **identical** action sequences. (Under a real model
-they sample independently — see the Groq capability run below.) The
-recovery engine only engages on an actual failure,
-and the verifier runs after the agent stops. So this comparison measures
-**reporting honesty**, not throughput — it does not show the harness
-completing more work, and the equal `done`/`oracle` columns on t01–t04 are
-the evidence of that, not a weakness in the setup.
-
-Demonstrating recovery-driven throughput gains needs tasks that fail
-mid-run under a real LLM. That's on the roadmap and is not claimed here.
-
-## Real-model capability run (Groq)
-
+The following measurements use the original six tasks and assertions.
 The canonical real-model artifact is
 [`20261226T125233Z_groq.json`](results/20261226T125233Z_groq.json), direct
 runner output from source commit `9c8c78e` against Groq (`qwen/qwen3.8-27b`).
@@ -134,9 +118,9 @@ from persisted executions after the original raw output was deleted, as its
 Pacing allowed this sweep to complete on the existing key; request or daily
 limits may still interrupt future runs.
 
-### Assertion coverage
+### Assertion coverage in the earlier Groq run
 
-The metrics score the declared checks, which cover only part of each task.
+At that revision the metrics score the declared checks, which cover only part of each task.
 t02 has no oracle assertions, so its `oracle_passed=True` is vacuous. Its
 harness cell verifies the detail URL and heading; its baseline has no
 independent completion check. `confirm` therefore is not an independently
@@ -148,6 +132,8 @@ checks the event date or time. See `docs/limitations.md`.
 
 ## Tasks
 
+- `t07_ticket_outage` — the first GET of the ticket returns HTTP 503.
+
 - `t01_draft_urgent_shipment` — pick the urgent shipment ticket, draft
   a reply, save. Single-app.
 - `t02_crm_lookup` — search CRM for an email, open the record. Single-app.
@@ -158,7 +144,7 @@ checks the event date or time. See `docs/limitations.md`.
   acting. The verifier is the only thing that catches it.
 - `t06_draft_under_drift` — t01 with `selector_drift` on: the save
   button's CSS id/class are renamed, its accessible name is not.
-  `driver_t06` is byte-identical to `driver_t01`. Its control lives in
+  The two drivers use the same browser actions. Its control lives in
   `tests/test_executor.py::test_css_target_breaks_under_drift`.
 
 ### Chaos must travel on the Task, not via curl

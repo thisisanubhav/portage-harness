@@ -7,6 +7,7 @@ type ExecutionSummary = {
   task_id: string
   instruction: string
   status: string
+  verified?: boolean | null
   success: boolean
   reason: string
   provider: string
@@ -37,6 +38,12 @@ type Step = {
 }
 
 type ExecutionDetail = {
+  verification: {
+    passed: boolean
+    duration_ms: number
+    checks: { name: string; kind: string; ok: boolean; detail: string }[]
+  } | null
+  recovery: { step_index: number; kind: string; detail: string; recovered: boolean }[]
   execution: ExecutionSummary & {
     goals: string[]
     start_url: string
@@ -52,7 +59,7 @@ function fmtMs(ms: number) {
 
 function fmtRel(iso: string) {
   if (!iso) return '—'
-  const t = new Date(iso).getTime()
+  const t = new Date(/[Z+]|-\d\d:\d\d$/.test(iso) ? iso : iso + 'Z').getTime()
   const d = (Date.now() - t) / 1000
   if (d < 60) return `${Math.floor(d)}s ago`
   if (d < 3600) return `${Math.floor(d / 60)}m ago`
@@ -62,13 +69,13 @@ function fmtRel(iso: string) {
 
 function StatusBadge({ status, success }: { status: string; success: boolean }) {
   const color =
-    status === 'completed' && success ? 'text-emerald-300 bg-emerald-950 border-emerald-900' :
+    status === 'completed' && success ? 'text-neutral-300 bg-neutral-900 border-neutral-700' :
     status === 'completed' ? 'text-amber-300 bg-amber-950 border-amber-900' :
     status === 'interrupted' ? 'text-sky-300 bg-sky-950 border-sky-900' :
     status === 'failed' ? 'text-rose-300 bg-rose-950 border-rose-900' :
     status === 'running' ? 'text-neutral-300 bg-neutral-800 border-neutral-700' :
     'text-neutral-400 bg-neutral-900 border-neutral-800'
-  const label = success ? status : status + (success ? '' : ' · unsuccess')
+  const label = success ? 'Agent done' : status
   return (
     <span className={`inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 border rounded mono ${color}`}>
       {label}
@@ -121,28 +128,28 @@ function App() {
       setHealth(h)
       setExecutions(e.executions || [])
       setErr(null)
-      if (!selectedId && e.executions?.length) setSelectedId(e.executions[0].id)
+      setSelectedId(current => current ?? e.executions?.[0]?.id ?? null)
     } catch (e: any) {
       setErr(String(e))
     }
   }
 
   useEffect(() => {
-    void refresh()
+    const initial = setTimeout(() => void refresh(), 0)
     const t = setInterval(() => void refresh(), 3000)
-    return () => clearInterval(t)
+    return () => { clearTimeout(initial); clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return }
+    if (!selectedId) return
     let cancelled = false
     void fetch(`/api/executions/${selectedId}`)
       .then((r) => r.ok ? r.json() : Promise.reject(r.statusText))
       .then((d) => { if (!cancelled) setDetail(d) })
       .catch(() => { if (!cancelled) setDetail(null) })
     return () => { cancelled = true }
-  }, [selectedId])
+  }, [selectedId, executions])
 
   const stats = useMemo(() => {
     if (!executions) return null
@@ -159,7 +166,7 @@ function App() {
   }, [executions])
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="h-screen flex flex-col">
       <header className="border-b border-neutral-800 px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="h-5 w-5 rounded-sm bg-gradient-to-br from-emerald-400 to-sky-400" aria-hidden />
@@ -171,7 +178,7 @@ function App() {
             <>
               {Object.entries(stats.byMode).map(([m, s]) => (
                 <span key={m} className="text-neutral-500">
-                  {m}: <span className="text-neutral-300">{s.done}/{s.n}</span>
+                  {m} done <span className="text-neutral-300">{s.done}/{s.n}</span>
                 </span>
               ))}
             </>
@@ -186,7 +193,7 @@ function App() {
         </div>
       </header>
 
-      <main className="flex-1 grid grid-cols-12 gap-0 overflow-hidden">
+      <main className="flex-1 min-h-0 grid grid-cols-12 gap-0 overflow-hidden">
         {/* LEFT: execution list */}
         <aside className="col-span-4 border-r border-neutral-800 flex flex-col overflow-hidden">
           <div className="border-b border-neutral-800 px-4 py-2 text-xs uppercase tracking-wider text-neutral-500 flex items-center justify-between">
@@ -207,13 +214,19 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
               return (
                 <button
                   key={e.id}
-                  onClick={() => setSelectedId(e.id)}
+                  aria-pressed={sel}
+                  onClick={() => { if (!sel) { setDetail(null); setSelectedId(e.id) } }}
                   className={`w-full text-left px-4 py-2.5 border-b border-neutral-900 transition
                     ${sel ? 'bg-neutral-900' : 'hover:bg-neutral-900/40'}`}
                 >
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     <ModeBadge mode={e.mode} />
                     <StatusBadge status={e.status} success={e.success} />
+                    {e.verified != null && (
+                      <span className={`text-[11px] font-medium ${e.verified ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {e.verified ? 'Verified' : 'Check failed'}
+                      </span>
+                    )}
                     <span className="text-[10px] text-neutral-500 mono ml-auto">{fmtRel(e.created_at)}</span>
                   </div>
                   <div className="text-sm text-neutral-200 truncate">{e.task_id}</div>
@@ -230,7 +243,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
         </aside>
 
         {/* RIGHT: detail */}
-        <section className="col-span-8 flex flex-col overflow-hidden">
+        <section className="col-span-8 flex flex-col overflow-y-auto">
           {!detail && (
             <div className="flex-1 flex items-center justify-center text-neutral-600 text-sm">
               {executions?.length ? 'Select an execution' : 'Run benchmarks to populate'}
@@ -256,6 +269,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 </div>
               </div>
 
+              <Evidence detail={detail} />
               {detail.execution.goals.length > 0 && (
                 <div className="border-b border-neutral-800 px-6 py-3">
                   <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1.5">Plan</div>
@@ -265,7 +279,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 </div>
               )}
 
-              <div className="flex-1 overflow-y-auto">
+              <div className="shrink-0 overflow-x-auto">
                 <table className="w-full text-xs mono">
                   <thead className="sticky top-0 bg-neutral-950 border-b border-neutral-800">
                     <tr className="text-neutral-500">
@@ -285,10 +299,10 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                         <td className="px-2 py-1.5">
                           <span className={s.ok ? 'text-neutral-200' : 'text-rose-400'}>{s.action_kind}</span>
                         </td>
-                        <td className="px-2 py-1.5 text-neutral-400 truncate max-w-[280px]">
+                        <td className="px-2 py-1.5 text-neutral-400 break-words max-w-[280px]">
                           {targetLabel(s.action)}
                           {s.parse_error && <span className="text-rose-400"> · parse: {s.parse_error}</span>}
-                          {s.error && <span className="text-rose-400"> · {s.error}</span>}
+                          {s.error && <span className="text-rose-400" title={s.error}> · {s.error.slice(0, 100)}</span>}
                         </td>
                         <td className="px-2 py-1.5">
                           {s.tier && <TierPill tier={s.tier} />}
@@ -306,6 +320,49 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
         </section>
       </main>
     </div>
+  )
+}
+
+function Evidence({ detail }: { detail: ExecutionDetail }) {
+  const { verification, recovery, execution } = detail
+  const passed = verification?.checks.filter(c => c.ok).length
+  return (
+    <section aria-label="Verification" className="border-b border-neutral-800 px-6 py-4 space-y-3">
+      <div className="flex items-center gap-3">
+        <h2 className="text-sm font-medium">Verification</h2>
+        {verification ? (
+          <strong className={verification.passed ? 'text-emerald-400' : 'text-rose-400'}>
+            {verification.passed ? 'Passed' : 'Failed'}
+          </strong>
+        ) : (
+          <span className="text-xs text-neutral-400">
+            {execution.mode === 'baseline' ? 'Not checked in baseline' : 'No checks recorded'}
+          </span>
+        )}
+        {verification && <span className="ml-auto text-xs mono text-neutral-400">
+          {passed} of {verification.checks.length} passed · {fmtMs(verification.duration_ms)}
+        </span>}
+      </div>
+      {verification?.checks.map((check, i) => (
+        <div key={i} className="flex gap-3 items-start text-xs">
+          <span className={check.ok ? 'text-emerald-400' : 'text-rose-400'}>{check.ok ? 'PASS' : 'FAIL'}</span>
+          <div className="min-w-0">
+            <div className="font-medium">{check.name.replaceAll('-', ' ')} <span className="text-neutral-500 mono">{check.kind}</span></div>
+            <p className="mt-1 text-neutral-400 whitespace-pre-wrap break-words">{check.detail}</p>
+          </div>
+        </div>
+      ))}
+      {recovery.length > 0 && (
+        <div className="bg-sky-950/30 border-l-2 border-sky-500 pl-3 py-2 text-xs space-y-1">
+          <h3 className="text-sky-300 font-medium">Recovery history</h3>
+          {recovery.map((event, i) => (
+            <p key={i} className="text-neutral-300 break-words">
+              Step {event.step_index} · {event.kind} · {event.detail}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 

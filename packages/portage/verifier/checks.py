@@ -66,5 +66,5 @@ def apply_predicate(actual: str, predicate: Predicate, expected: str) -> tuple[b
         return ok, f"'{expected}' in actual={actual!r}" if ok else f"missing {expected!r}"
     if predicate == "matches":
         ok = re.search(expected, actual) is not None
-        return ok, f"pattern={expected!r} against actual={actual!r}"
+        return ok, f"Observed {actual!r}" if actual else "No value found"
     return False, f"unknown predicate {predicate!r}"

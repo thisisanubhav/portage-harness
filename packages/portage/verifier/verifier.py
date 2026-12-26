@@ -134,7 +134,9 @@ async def verify(
 async def _run_one(executor: BrowserExecutor, check: VerifierCheck) -> Evidence:
     try:
         if check.navigate_to:
-            await executor.step(Navigate(url=check.navigate_to))
+            result = await executor.step(Navigate(url=check.navigate_to))
+            if not result.ok:
+                return Evidence(check.kind, check.name, False, f"navigation failed: {result.error}")
         match check:
             case DomCheck():
                 return await _check_dom(executor, check)

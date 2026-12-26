@@ -101,6 +101,9 @@ async def inbox_list(request: Request) -> HTMLResponse:
 
 @app.get("/inbox/{ticket_id}", response_class=HTMLResponse)
 async def inbox_detail(request: Request, ticket_id: str) -> HTMLResponse:
+    if _state.chaos.ticket_503_once:
+        _state.chaos.ticket_503_once = False
+        raise HTTPException(503, detail="Temporary ticket outage")
     await _maybe_stall("inbox_detail")
     ticket = _state.tickets.get(ticket_id)
     if not ticket:
@@ -144,6 +147,7 @@ async def crm_detail(request: Request, customer_id: str) -> HTMLResponse:
     customer = _state.customers.get(customer_id)
     if not customer:
         raise HTTPException(404, detail=f"customer {customer_id} not found")
+    _state.last_customer_id = customer_id
     return _render(request, "crm_detail.html", active="crm", customer=customer)
 
 
@@ -215,6 +219,7 @@ class ChaosUpdate(BaseModel):
     selector_drift: bool | None = None
     nav_stall_ms: int | None = None
     popup: bool | None = None
+    ticket_503_once: bool = False
 
 
 @app.post("/__chaos")

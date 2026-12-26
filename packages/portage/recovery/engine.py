@@ -44,6 +44,7 @@ class RecoveryEvent:
     step_index: int
     kind: str  # "retry" | "loop" | "policy"
     detail: str
+    recovered: bool = False
 
 
 class RecoveryEngine:
@@ -101,7 +102,8 @@ class RecoveryEngine:
                 if attempts > 1:
                     self.events.append(RecoveryEvent(
                         step_index, "retry",
-                        f"recovered after {attempts} attempts (backoff peaked at {backoff_ms}ms)",
+                        f"recovered after {attempts} attempts",
+                        recovered=True,
                     ))
                 return result
             if attempts > self.config.max_retries_per_step:

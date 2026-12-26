@@ -4,6 +4,7 @@ specifically blocks interaction with the Save Draft button until it's
 dismissed via the "Got it" button."""
 from __future__ import annotations
 
+from benchmarks.tasks.eta import eta_check, eta_oracle
 from portage.schemas.actions import Target
 from portage.schemas.task import OracleAssertion, Task
 from portage.verifier.checks import DomCheck
@@ -39,7 +40,8 @@ def build(mock_base_url: str) -> Task:
                 attr="value",
                 predicate="non_empty",
             ),
+            eta_check,
         ],
-        oracle=[OracleAssertion(name="draft-saved", check=_draft_saved)],
+        oracle=[eta_oracle, OracleAssertion(name="draft-saved", check=_draft_saved)],
         chaos={"popup": True},
     )

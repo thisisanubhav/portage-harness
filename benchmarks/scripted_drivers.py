@@ -114,6 +114,15 @@ def driver_t06(mock: str) -> Callable:
     ])
 
 
+def driver_t07(mock: str) -> Callable:
+    return _SequenceDriver([
+        _nav(f"{mock}/inbox/tkt_01"),
+        _type("textbox", "Draft reply", "Hi Priya — we're on this now. ETA 15 minutes."),
+        _click("button", "Save draft"),
+        _done("Draft saved on tkt_01."),
+    ])
+
+
 DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t01_draft_urgent_shipment": driver_t01,
     "t02_crm_lookup": driver_t02,
@@ -121,4 +130,5 @@ DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t04_draft_under_popup": driver_t04,
     "t05_lying_done": driver_t05_lying,
     "t06_draft_under_drift": driver_t06,
+    "t07_ticket_outage": driver_t07,
 }

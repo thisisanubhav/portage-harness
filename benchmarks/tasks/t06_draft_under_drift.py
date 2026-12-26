@@ -19,6 +19,7 @@ actually drift would also pass.
 """
 from __future__ import annotations
 
+from benchmarks.tasks.eta import eta_check, eta_oracle
 from portage.schemas.actions import Target
 from portage.schemas.task import OracleAssertion, Task
 from portage.verifier.checks import DomCheck, TextPresentCheck
@@ -58,7 +59,8 @@ def build(mock_base_url: str) -> Task:
                 name="draft-saved-confirmation",
                 text="Draft saved.",
             ),
+            eta_check,
         ],
-        oracle=[OracleAssertion(name="draft-saved", check=_draft_saved)],
+        oracle=[eta_oracle, OracleAssertion(name="draft-saved", check=_draft_saved)],
         chaos={"selector_drift": True},
     )

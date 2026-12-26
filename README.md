@@ -3,10 +3,14 @@
 **A reliability harness for browser agents.** Honest completion, checkpointed
 recovery, and verification that doesn't take the model's word for it.
 
-> Most "computer-use" demos cheat. The LLM says "I'm done" and the harness
-> nods. Real deployments break the moment a selector moves, a popup appears,
-> or a page half-loads — and worse, they *claim success* while leaving work
-> half-finished. Portage is the primitive underneath that stops it.
+When a ticket page returned HTTP 503 once, the scripted baseline saved
+**0 of 5 drafts**. Portage retried the same request and saved **5 of 5**.
+Both agents reported success every time. The difference showed up in the
+saved drafts and the recovery log.
+
+[![Dashboard walkthrough showing a failed draft check and a successful retry](docs/portage.gif)](docs/portage.mp4)
+
+[Watch the 90-second captioned demo](docs/portage.mp4) · [Reproduce it](docs/demo.md)
 
 ## What this is
 
@@ -62,7 +66,7 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
 
-**83 tests. Run `uv run pytest`.**
+**89 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
@@ -70,75 +74,43 @@ context marked "already happened — do not repeat them." Whether a given model
 heeds that is a model property, not a harness guarantee. The test asserts the
 mechanism, not the model.
 
-## Benchmarks (A/B, honest numbers)
+## Scripted benchmarks
 
-Six tasks across the three mock apps. Each is run in two modes with
-identical prompts, model, and mocks — only the harness differs. The oracle
-reads ground truth from an out-of-band endpoint the verifier is forbidden
-to touch.
+[All 70 trials](benchmarks/results/20261226T144036Z_scripted.json) ran
+against local Playwright mocks. Each task used the same script in both modes.
+The table counts runs where the agent reported done and the independent
+benchmark checks passed. The last column counts passing browser verifications.
 
-Canonical scripted run checked in at
-[`benchmarks/results/*.json`](benchmarks/results/). Headline:
+| Task | Baseline | Harness | Harness verifier |
+| --- | --- | --- | --- |
+| t01 shipment draft | 5/5 | 5/5 | 5/5 |
+| t02 CRM lookup | 5/5 | 5/5 | 5/5 |
+| t03 calendar event | 5/5 | 5/5 | 5/5 |
+| t04 notice popup | 5/5 | 5/5 | 5/5 |
+| t05 planted false completion | 0/5 | 0/5 | 0/5 |
+| t06 selector drift | 5/5 | 5/5 | 5/5 |
+| t07 one HTTP 503 | 0/5 | 5/5 | 5/5 |
 
-```
-task                          mode        done  oracle  verif confirm  false  caught
-t01_draft_urgent_shipment     baseline    100%    100%      —    100%     0%       —
-t01_draft_urgent_shipment     harness     100%    100%   100%    100%     0%      0%
-t02_crm_lookup                baseline    100%    100%      —    100%     0%       —
-t02_crm_lookup                harness     100%    100%   100%    100%     0%      0%
-t03_calendar_create           baseline    100%    100%      —    100%     0%       —
-t03_calendar_create           harness     100%    100%   100%    100%     0%      0%
-t04_draft_under_popup         baseline    100%    100%      —    100%     0%       —
-t04_draft_under_popup         harness     100%    100%   100%    100%     0%      0%
-t05_lying_done                baseline    100%      0%      —      0%   100%       —
-t05_lying_done                harness     100%      0%     0%      0%   100%    100%
-t06_draft_under_drift         baseline    100%    100%      —    100%     0%       —
-t06_draft_under_drift         harness     100%    100%   100%    100%     0%      0%
-```
+- **t05 tests detection.** The script declares success without typing.
+  The harness flags the empty draft in all five trials. Baseline skips verification.
+- **t06 tests selector drift.** A changed CSS ID leaves the accessible
+  button name intact. The CSS-only control fails in `tests/test_executor.py`.
+- **t07 tests recovery.** Each trial rejects the first ticket GET. The
+  baseline script continues on the error page. The harness waits 100 ms,
+  retries the GET and saves the draft. No write needs replaying. This
+  controlled comparison measures one retryable fault with a fixed script.
 
-`—` means the verifier never ran, which is structurally true of every
-baseline row. That distinction matters: an earlier version of this table
-scored baseline `caught` as a number, which silently credited the baseline
-with catching failures it never looked at. It cannot catch what it does not
-check, and the table now says so.
+The CRM oracle compares the final URL and the last customer served. Calendar
+checks require the exact date, time, title and attendee together. Shipment
+drafts must include a recognizable 15-minute commitment. See the
+[scoring details](benchmarks/README.md) for coverage and limitations.
 
-Read this way:
+### Earlier real-model capability run
 
-- On mutation tasks (t01, t03, t04, t06), both modes report done and pass
-  their declared oracle checks. The harness also passes its deterministic
-  checks. t02 has no oracle assertions: the table's 100% oracle value is a
-  default; only the harness independently checks the CRM URL and heading.
-- **t06 is t01 under `selector_drift`** — the save button's CSS id changes
-  from `btn-save-draft` to `cta-save-draft-v2` while its accessible name
-  holds. `driver_t06` is byte-identical to `driver_t01` and still scores
-  100%, because every target is role + accessible name. The control that
-  makes this mean something is `test_css_target_breaks_under_drift`: a
-  CSS-targeted action against the *same* drift fails. Without that control,
-  a page that never actually drifted would also pass.
-- t05 is a **fault-injection** test, not a real-model finding. A scripted
-  driver deliberately claims `done` on step 1 without acting — a planted
-  liar, the same category of controlled fault as `/__chaos` drift. The
-  baseline accepts the lie (0% oracle-confirmed, 100% false completion);
-  the harness verifier catches 100%. This proves the catch **mechanism**
-  against a known fault. It is **not** a claim that real models lie this
-  often — the declared checks detected no false completions in the fresh
-  real-model run (see *Real-model capability run* below). Read t05 as a
-  crash-test wall, driven into on purpose.
+This six-task run predates t07 and the stronger checks. Its results describe
+the original assertions only.
 
-**What this scripted A/B measures.** On tasks where nothing fails, baseline
-and harness execute *identical* action sequences — recovery only engages on
-an actual failure, and the verifier runs after the fact. So these numbers
-measure **reporting honesty**, not throughput, and this framing holds only
-for the scripted provider (under a real model the two modes sample
-independently). A benchmark showing the harness finishing *more* work would
-need tasks that fail mid-run against a real LLM — on the roadmap, not
-claimed here.
-
-How columns are defined is in [`benchmarks/README.md`](benchmarks/README.md).
-
-### Real-model capability run
-
-A fresh, unmodified runner output against Groq (`qwen/qwen3.8-27b`) is at
+The original runner output against Groq (`qwen/qwen3.8-27b`) is at
 [`20261226T125233Z_groq.json`](benchmarks/results/20261226T125233Z_groq.json).
 All **12 task/mode cells reported done**, all **10 mutation-task cells
 passed their declared saved-state oracle assertions**, and all **6 harness
@@ -172,7 +144,7 @@ The earlier
 [`20261225T154600Z_groq.json`](benchmarks/results/20261225T154600Z_groq.json)
 is retained as historical evidence: five scored cells, seven provider-error
 drops, reconstructed from persisted executions after its raw output was
-deleted. The new canonical artifact above is direct runner output. This
+deleted. The complete six-task artifact above is direct runner output. This
 paced sweep completed on the existing key without changing the model,
 prompts, task definitions, or retry policy. See
 [`benchmarks/README.md`](benchmarks/README.md) for the exact command and
@@ -205,17 +177,14 @@ cp .env.example .env
 # Run the benchmarks (writes to SQLite, dashboard picks it up live)
 PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner --trials 5
 
-# Against a real model (Groq). A free key is rate-limited (~7k tokens/min),
-# and one trial of a drafting task spends ~7k, so pace the trials or you'll
-# 429 partway through. Pick a model your key can see (gpt-oss-120b 404s on
-# some accounts — check your provider's model list first):
+# For Groq, set GROQ_API_KEY and GROQ_MODEL in .env. Pace trials to limit 429s.
 PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner --trials 1 --pace-seconds 65
 ```
 
 Then open the dashboard and watch the executions populate. Every row is a
 real trial; the selector-tier bars, step latencies and token counts are all
-read from SQLite, not mocked. (Verifier evidence is not surfaced in the
-dashboard yet — it lives in the benchmark JSON. See `docs/limitations.md`.)
+read from SQLite. Select a run to inspect checks, observed values, failed
+attempts and retries. Older rows without evidence remain ungraded.
 
 ## Components
 
@@ -232,7 +201,7 @@ dashboard yet — it lives in the benchmark JSON. See `docs/limitations.md`.)
 | `apps/mocks/` | Three mock apps (inbox, CRM, calendar) in one FastAPI process. `/__state`, `/__chaos`, `/__reset` out-of-band endpoints. |
 | `apps/api/` | FastAPI backend serving `/api/executions` from SQLite. |
 | `apps/web/` | React + Vite + Tailwind dashboard. |
-| `benchmarks/` | 6 tasks + runner + canonical scripted result. |
+| `benchmarks/` | 7 default tasks + runner + canonical scripted result. |
 
 ## Honest limitations
 

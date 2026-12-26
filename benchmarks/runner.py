@@ -2,24 +2,12 @@
 
 Runs each task N trials under two modes:
 
-- BASELINE: same runtime, same provider, same prompts — but recovery is
-  disabled and the verifier result is IGNORED for scoring.
-- HARNESS: everything on. Recovery engine wrapping the executor, verifier
-  gates the "did this task really pass" score.
+- BASELINE skips recovery and verification.
+- HARNESS retries failed actions and checks the resulting browser state.
 
-The only variable between modes is the harness itself. This is the
-credibility backbone of the A/B.
-
-IMPORTANT — what this A/B does and does not show. On tasks where nothing
-fails, the two modes execute IDENTICAL action sequences: recovery only
-engages on a real failure, and the verifier runs after the agent stops. So
-these numbers measure REPORTING HONESTY, not throughput. Do not read equal
-done/oracle columns as the harness underperforming; that is the expected
-and correct result. A throughput claim would need tasks that fail mid-run
-under a real LLM.
-
-Every rate below is a fraction of ALL trials for that task+mode (divided by
-n), not of some filtered subset.
+The oracle scores both modes separately from verification. Scripted t05
+injects a false claim and t07 injects a transient GET failure. A real model
+can choose its own recovery strategy. Rates exclude provider errors.
 
 Measures (per task, per mode, across trials):
 - completion_rate     runtime.record.success is True
@@ -34,7 +22,7 @@ Measures (per task, per mode, across trials):
 - false_completion    done AND NOT oracle. Claimed success it didn't earn.
 - verifier_catches_false_completion
                       verifier ran AND said no AND oracle agreed.
-- recovery_rate       recovery events fired AND task succeeded
+- recovery_rate       a retry recovered AND done AND oracle passed
 - duplicate_actions   total count of repeated successful action signatures
 - avg_duration_ms, avg_input_tokens, avg_output_tokens, avg_steps
 
@@ -62,7 +50,7 @@ from portage.db import init_db, make_engine, make_sessionmaker
 from portage.executor import BrowserExecutor
 from portage.memory import MemoryStore
 from portage.planner import plan as make_plan
-from portage.policy import PolicyConfig
+from portage.policy import PolicyConfig, redact
 from portage.providers import Provider, ScriptedProvider, get_provider
 from portage.recovery import RecoveryConfig, RecoveryEngine
 from portage.runtime import AgentRuntime, RuntimeConfig
@@ -133,6 +121,8 @@ class TrialResult:
     tier_counts: dict[str, int] = field(default_factory=dict)
     verification_detail: str = ""
     oracle_detail: str = ""
+    recovery_events: list[dict] = field(default_factory=list)
+    checks: list[dict] = field(default_factory=list)
 
     @property
     def infra_error(self) -> bool:
@@ -145,6 +135,8 @@ async def _run_trial(
     *, task: Task, mock_base: str, provider: Provider, trial_i: int, mode: str,
     recovery_enabled: bool, verifier_enabled: bool, store: MemoryStore | None,
 ) -> TrialResult:
+    if not task.oracle:
+        raise ValueError(f"{task.id} requires oracle assertions for benchmark scoring")
     _reset_mock(mock_base)
     if task.chaos:
         _apply_chaos(mock_base, task.chaos)
@@ -168,6 +160,7 @@ async def _run_trial(
         )
         record = await runtime.run(await make_plan(task))
 
+        final_url = ex.page.url  # Capture before any verifier navigation.
         verification = None
         if verifier_enabled and task.verifier_checks:
             verification = await verify(
@@ -175,12 +168,31 @@ async def _run_trial(
                 checks=task.verifier_checks,
             )
 
+    events = [
+        {**asdict(event), "detail": redact(event.detail)[:500]}
+        for event in (recovery.events if recovery else [])
+    ]
+    checks = [
+        {**asdict(check), "detail": redact(check.detail)[:500]}
+        for check in (verification.evidence if verification else [])
+    ]
+    if store:
+        report = None
+        if verification and verification.deterministic_ran:
+            report = {
+                "passed": verification.deterministic_passed,
+                "checks": checks,
+                "duration_ms": verification.duration_ms,
+            }
+        await store.save_evidence(record.execution_id, report, events)
+
     # Oracle (/__state) check lives outside the browser session.
     state = _fetch_state(mock_base)
+    state["final_url"] = final_url
     oracle_oks: list[tuple[bool, str]] = []
     for a in task.oracle:
         oracle_oks.append(a.check(state))
-    oracle_passed = all(ok for ok, _ in oracle_oks) if oracle_oks else True
+    oracle_passed = all(ok for ok, _ in oracle_oks)
     oracle_detail = "; ".join(f"{a.name}={(ok and 'ok') or 'FAIL'}"
                               for a, (ok, _) in zip(task.oracle, oracle_oks, strict=False))
 
@@ -214,6 +226,8 @@ async def _run_trial(
         tier_counts=dict(record.tier_counts),
         verification_detail=verification.summary() if verification else "",
         oracle_detail=oracle_detail,
+        recovery_events=events,
+        checks=checks,
     )
 
 
@@ -292,7 +306,10 @@ def _aggregate(results: list[TrialResult]) -> ModeAggregate:
         verifier_catches_false_completion=rate(
             lambda r: r.verifier_ran and r.success and not r.verified and not r.oracle_passed
         ),
-        recovery_rate=rate(lambda r: r.recovery_fired and r.success),
+        recovery_rate=rate(lambda r: r.success and r.oracle_passed and any(
+            e["recovered"]
+            for e in r.recovery_events
+        )),
         duplicate_actions_total=sum(r.duplicate_actions for r in scored),
         avg_steps=avg(lambda r: r.steps),
         avg_input_tokens=avg(lambda r: r.input_tokens),
@@ -321,6 +338,7 @@ ALL_TASKS = [
     "t04_draft_under_popup",
     "t05_lying_done",
     "t06_draft_under_drift",
+    "t07_ticket_outage",
 ]
 
 
@@ -412,16 +430,16 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
             )
     print(
         "\ndone    = runtime reported success\n"
-        "oracle  = /__state ground-truth says the mutation actually happened\n"
+        "oracle  = declared oracle checks passed (saved state or CRM landing)\n"
         "verif   = harness's deterministic verifier passed. '—' = never ran (baseline).\n"
         "confirm = done AND oracle. The honest success rate.\n"
         "false   = done AND NOT oracle. Claimed success it did not earn.\n"
-        "caught  = verifier RAN, said no, and the oracle agreed. '—' = never ran.\n"
+        "caught  = done AND verifier RAN, said no, and the oracle agreed. '—' = never ran.\n"
         "n       = trials scored. Trials that died on provider infra are dropped\n"
         "          from n (and flagged under the row), not counted as failures.\n"
         "\nSCRIPTED provider only: baseline and harness run identical action\n"
-        "sequences on tasks where nothing fails, so the A/B isolates REPORTING\n"
-        "honesty (recovery engages only on a real failure). Under a real model\n"
+        "sequences on tasks where nothing fails. t05 tests reporting\n"
+        "honesty and t07 injects a transient outage. Under a real model\n"
         "the two modes sample independently, so treat a single-trial run as a\n"
         "CAPABILITY check (did a real model drive the task, at what tier), not\n"
         "as a powered A/B — look at n before reading a gap as signal."
@@ -454,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="portage-bench")
     parser.add_argument("--mock", default=os.environ.get("PORTAGE_MOCK_URL", "http://127.0.0.1:8081"))
     parser.add_argument("--trials", type=int, default=3)
-    parser.add_argument("--tasks", nargs="*", help="Task ids. Default: all 6.")
+    parser.add_argument("--tasks", nargs="*", help="Task ids. Default: all 7.")
     parser.add_argument(
         "--pace-seconds", type=float, default=0.0,
         help="Sleep this long between trials. Needed on rate-limited free tiers "

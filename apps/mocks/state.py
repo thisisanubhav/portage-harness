@@ -57,6 +57,7 @@ class ChaosConfig:
     nav_stall_ms: int = 0
     # Injects a dismissable modal on inbox pages.
     popup: bool = False
+    ticket_503_once: bool = False
 
 
 @dataclass
@@ -66,6 +67,7 @@ class State:
     events: dict[str, Event] = field(default_factory=dict)
     chaos: ChaosConfig = field(default_factory=ChaosConfig)
     event_counter: int = 0
+    last_customer_id: str | None = None
 
     def snapshot(self) -> dict:
         return {
@@ -73,6 +75,7 @@ class State:
             "customers": {cid: asdict(c) for cid, c in self.customers.items()},
             "events": {eid: asdict(e) for eid, e in self.events.items()},
             "chaos": asdict(self.chaos),
+            "last_customer_id": self.last_customer_id,
             "counts": {
                 "tickets": len(self.tickets),
                 "customers": len(self.customers),

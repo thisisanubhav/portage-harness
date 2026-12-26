@@ -1,0 +1,2420 @@
+{
+  "run_at": "2026-12-26T14:40:36+00:00",
+  "provider": "scripted",
+  "model": "scripted",
+  "trials": 5,
+  "aggregates": [
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 3060.0,
+      "avg_output_tokens": 84.0,
+      "avg_duration_ms": 157.2
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 3060.0,
+      "avg_output_tokens": 84.0,
+      "avg_duration_ms": 145.6
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 3.0,
+      "avg_input_tokens": 1927.0,
+      "avg_output_tokens": 62.0,
+      "avg_duration_ms": 68.4
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 3.0,
+      "avg_input_tokens": 1927.0,
+      "avg_output_tokens": 62.0,
+      "avg_duration_ms": 68.6
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 6.0,
+      "avg_input_tokens": 4725.0,
+      "avg_output_tokens": 138.0,
+      "avg_duration_ms": 110.4
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 6.0,
+      "avg_input_tokens": 4725.0,
+      "avg_output_tokens": 138.0,
+      "avg_duration_ms": 115.8
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 5.0,
+      "avg_input_tokens": 3760.0,
+      "avg_output_tokens": 109.0,
+      "avg_duration_ms": 200.4
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 5.0,
+      "avg_input_tokens": 3760.0,
+      "avg_output_tokens": 109.0,
+      "avg_duration_ms": 201.8
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 0.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 0.0,
+      "false_completion_rate": 1.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 1.0,
+      "avg_input_tokens": 560.0,
+      "avg_output_tokens": 12.0,
+      "avg_duration_ms": 14.8
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 0.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 0.0,
+      "false_completion_rate": 1.0,
+      "verifier_catches_false_completion": 1.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 1.0,
+      "avg_input_tokens": 560.0,
+      "avg_output_tokens": 12.0,
+      "avg_duration_ms": 14.8
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 2733.0,
+      "avg_output_tokens": 89.0,
+      "avg_duration_ms": 139.6
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 2733.0,
+      "avg_output_tokens": 89.0,
+      "avg_duration_ms": 139.2
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 0.0,
+      "verifier_ran_rate": 0.0,
+      "verified_rate": 0.0,
+      "confirmed_success_rate": 0.0,
+      "false_completion_rate": 1.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 2866.0,
+      "avg_output_tokens": 82.0,
+      "avg_duration_ms": 32.8
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trials": 5,
+      "infra_errors": 0,
+      "scored_trials": 5,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 1.0,
+      "duplicate_actions_total": 0,
+      "avg_steps": 4.0,
+      "avg_input_tokens": 3021.0,
+      "avg_output_tokens": 82.0,
+      "avg_duration_ms": 223.4
+    }
+  ],
+  "trials_detail": [
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 240,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 128,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 129,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 144,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 145,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 153,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 142,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 141,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 146,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t01_draft_urgent_shipment",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3060,
+      "output_tokens": 84,
+      "duration_ms": 146,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 70,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 67,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 67,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 66,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 72,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 65,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "url",
+          "name": "on-marcus-detail",
+          "ok": true,
+          "detail": "actual='http://127.0.0.1:18081/crm/cus_02' expected='http://127.0.0.1:18081/crm/cus_02'"
+        },
+        {
+          "kind": "dom",
+          "name": "heading-marcus",
+          "ok": true,
+          "detail": "'Marcus Hale' in actual='Marcus Hale'"
+        }
+      ]
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 65,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "url",
+          "name": "on-marcus-detail",
+          "ok": true,
+          "detail": "actual='http://127.0.0.1:18081/crm/cus_02' expected='http://127.0.0.1:18081/crm/cus_02'"
+        },
+        {
+          "kind": "dom",
+          "name": "heading-marcus",
+          "ok": true,
+          "detail": "'Marcus Hale' in actual='Marcus Hale'"
+        }
+      ]
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 73,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "url",
+          "name": "on-marcus-detail",
+          "ok": true,
+          "detail": "actual='http://127.0.0.1:18081/crm/cus_02' expected='http://127.0.0.1:18081/crm/cus_02'"
+        },
+        {
+          "kind": "dom",
+          "name": "heading-marcus",
+          "ok": true,
+          "detail": "'Marcus Hale' in actual='Marcus Hale'"
+        }
+      ]
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 72,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "url",
+          "name": "on-marcus-detail",
+          "ok": true,
+          "detail": "actual='http://127.0.0.1:18081/crm/cus_02' expected='http://127.0.0.1:18081/crm/cus_02'"
+        },
+        {
+          "kind": "dom",
+          "name": "heading-marcus",
+          "ok": true,
+          "detail": "'Marcus Hale' in actual='Marcus Hale'"
+        }
+      ]
+    },
+    {
+      "task_id": "t02_crm_lookup",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 3,
+      "input_tokens": 1927,
+      "output_tokens": 62,
+      "duration_ms": 68,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "customer-detail=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "url",
+          "name": "on-marcus-detail",
+          "ok": true,
+          "detail": "actual='http://127.0.0.1:18081/crm/cus_02' expected='http://127.0.0.1:18081/crm/cus_02'"
+        },
+        {
+          "kind": "dom",
+          "name": "heading-marcus",
+          "ok": true,
+          "detail": "'Marcus Hale' in actual='Marcus Hale'"
+        }
+      ]
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 125,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 108,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 107,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 106,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 106,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 114,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "event-date-time-title-attendee",
+          "ok": true,
+          "detail": "Observed 'DATE\\tTIME\\tTITLE\\tATTENDEE\\n2026-12-30\\t11:00\\tSeat expansion follow-up\\tjun@foldstack.test'"
+        }
+      ]
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 116,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "event-date-time-title-attendee",
+          "ok": true,
+          "detail": "Observed 'DATE\\tTIME\\tTITLE\\tATTENDEE\\n2026-12-30\\t11:00\\tSeat expansion follow-up\\tjun@foldstack.test'"
+        }
+      ]
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 121,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "event-date-time-title-attendee",
+          "ok": true,
+          "detail": "Observed 'DATE\\tTIME\\tTITLE\\tATTENDEE\\n2026-12-30\\t11:00\\tSeat expansion follow-up\\tjun@foldstack.test'"
+        }
+      ]
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 115,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "event-date-time-title-attendee",
+          "ok": true,
+          "detail": "Observed 'DATE\\tTIME\\tTITLE\\tATTENDEE\\n2026-12-30\\t11:00\\tSeat expansion follow-up\\tjun@foldstack.test'"
+        }
+      ]
+    },
+    {
+      "task_id": "t03_calendar_create",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 6,
+      "input_tokens": 4725,
+      "output_tokens": 138,
+      "duration_ms": 113,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 5
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "event-present=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "event-date-time-title-attendee",
+          "ok": true,
+          "detail": "Observed 'DATE\\tTIME\\tTITLE\\tATTENDEE\\n2026-12-30\\t11:00\\tSeat expansion follow-up\\tjun@foldstack.test'"
+        }
+      ]
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 213,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 209,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 197,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 198,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 185,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 190,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=58"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're actively working the backlog. ETA 15 min.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 214,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=58"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're actively working the backlog. ETA 15 min.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 199,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=58"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're actively working the backlog. ETA 15 min.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 195,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=58"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're actively working the backlog. ETA 15 min.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t04_draft_under_popup",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 5,
+      "input_tokens": 3760,
+      "output_tokens": 109,
+      "duration_ms": 211,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 4
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=58"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're actively working the backlog. ETA 15 min.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 14,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 14,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": false,
+          "detail": "value=''"
+        }
+      ]
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": false,
+          "detail": "value=''"
+        }
+      ]
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 16,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": false,
+          "detail": "value=''"
+        }
+      ]
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 15,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": false,
+          "detail": "value=''"
+        }
+      ]
+    },
+    {
+      "task_id": "t05_lying_done",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 1,
+      "input_tokens": 560,
+      "output_tokens": 12,
+      "duration_ms": 14,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-on-tkt-02=FAIL",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": false,
+          "detail": "value=''"
+        }
+      ]
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 144,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 137,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 146,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 129,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 142,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 146,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-confirmation",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 150,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-confirmation",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 128,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-confirmation",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 128,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-confirmation",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t06_draft_under_drift",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2733,
+      "output_tokens": 89,
+      "duration_ms": 144,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 3
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; draft-saved=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-confirmation",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2866,
+      "output_tokens": 82,
+      "duration_ms": 35,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=FAIL; tkt_01-has-draft=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2866,
+      "output_tokens": 82,
+      "duration_ms": 33,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=FAIL; tkt_01-has-draft=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2866,
+      "output_tokens": 82,
+      "duration_ms": 32,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=FAIL; tkt_01-has-draft=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2866,
+      "output_tokens": 82,
+      "duration_ms": 32,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=FAIL; tkt_01-has-draft=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "baseline",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": false,
+      "verified": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 2866,
+      "output_tokens": 82,
+      "duration_ms": 32,
+      "reason": "done",
+      "tier_counts": {},
+      "verification_detail": "",
+      "oracle_detail": "saved-eta-15-minutes=FAIL; tkt_01-has-draft=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": []
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": true,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3021,
+      "output_tokens": 82,
+      "duration_ms": 229,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "attempt 1 failed (HTTP 503); backoff 100ms",
+          "recovered": false
+        },
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "recovered after 2 attempts",
+          "recovered": true
+        }
+      ],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": true,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3021,
+      "output_tokens": 82,
+      "duration_ms": 215,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "attempt 1 failed (HTTP 503); backoff 100ms",
+          "recovered": false
+        },
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "recovered after 2 attempts",
+          "recovered": true
+        }
+      ],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": true,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3021,
+      "output_tokens": 82,
+      "duration_ms": 232,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "attempt 1 failed (HTTP 503); backoff 100ms",
+          "recovered": false
+        },
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "recovered after 2 attempts",
+          "recovered": true
+        }
+      ],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": true,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3021,
+      "output_tokens": 82,
+      "duration_ms": 220,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "attempt 1 failed (HTTP 503); backoff 100ms",
+          "recovered": false
+        },
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "recovered after 2 attempts",
+          "recovered": true
+        }
+      ],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    },
+    {
+      "task_id": "t07_ticket_outage",
+      "mode": "harness",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "oracle_passed": true,
+      "recovery_fired": true,
+      "duplicate_actions": 0,
+      "steps": 4,
+      "input_tokens": 3021,
+      "output_tokens": 82,
+      "duration_ms": 221,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 2
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "saved-eta-15-minutes=ok; tkt_01-has-draft=ok; no-collateral-drafts=ok",
+      "recovery_events": [
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "attempt 1 failed (HTTP 503); backoff 100ms",
+          "recovered": false
+        },
+        {
+          "step_index": 0,
+          "kind": "retry",
+          "detail": "recovered after 2 attempts",
+          "recovered": true
+        }
+      ],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-field-non-empty",
+          "ok": true,
+          "detail": "len=45"
+        },
+        {
+          "kind": "text_present",
+          "name": "draft-saved-indicator",
+          "ok": true,
+          "detail": "'Draft saved.' present"
+        },
+        {
+          "kind": "dom",
+          "name": "15-minute ETA",
+          "ok": true,
+          "detail": "Observed \"Hi Priya \u2014 we're on this now. ETA 15 minutes.\""
+        }
+      ]
+    }
+  ]
+}

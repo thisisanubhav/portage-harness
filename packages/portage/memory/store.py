@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from portage.db.engine import session_scope
-from portage.db.models import Checkpoint, Execution, Step
+from portage.db.models import BenchmarkEvidence, Checkpoint, Execution, Step
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -156,6 +156,14 @@ class MemoryStore:
                 .limit(1)
             )
             return (await s.execute(stmt)).scalar_one_or_none()
+
+    async def save_evidence(
+        self, execution_id: str, verification: dict | None, recovery: list[dict],
+    ) -> None:
+        async with session_scope(self._sf) as s:
+            await s.merge(BenchmarkEvidence(
+                execution_id=execution_id, verification=verification, recovery=recovery,
+            ))
 
     # ---- reads ----
 

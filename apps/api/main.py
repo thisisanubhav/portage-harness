@@ -31,6 +31,7 @@ app.add_middleware(
 )
 
 
+@app.get("/api/health")
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__, "provider": settings.portage_provider}
@@ -43,6 +44,10 @@ async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
         "executions": [
             {
                 "id": r.id,
+                "verified": (
+                    r.evidence.verification["passed"]
+                    if r.evidence and r.evidence.verification else None
+                ),
                 "task_id": r.task_id,
                 "instruction": r.instruction[:140],
                 "status": r.status,
@@ -69,7 +74,10 @@ async def get_execution(execution_id: str, store: MemoryStore = Depends(get_stor
     if not row:
         raise HTTPException(404, detail="not found")
     steps = await store.list_steps(execution_id)
+    evidence = row.evidence
     return {
+        "verification": evidence.verification if evidence else None,
+        "recovery": evidence.recovery if evidence else [],
         "execution": {
             "id": row.id,
             "task_id": row.task_id,

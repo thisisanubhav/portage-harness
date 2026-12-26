@@ -9,6 +9,7 @@ submit, and the verifier's first deterministic assertion.
 """
 from __future__ import annotations
 
+from benchmarks.tasks.eta import eta_check, eta_oracle
 from portage.schemas.actions import Target
 from portage.schemas.task import OracleAssertion, Task
 from portage.verifier.checks import DomCheck, TextPresentCheck
@@ -66,8 +67,10 @@ def build(mock_base_url: str) -> Task:
                 name="draft-saved-indicator",
                 text="Draft saved.",
             ),
+            eta_check,
         ],
         oracle=[
+            eta_oracle,
             OracleAssertion(name="tkt_01-has-draft", check=_has_draft_on_tkt_01),
             OracleAssertion(name="no-collateral-drafts", check=_no_collateral_drafts),
         ],

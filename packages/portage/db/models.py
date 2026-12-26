@@ -1,8 +1,4 @@
-"""SQLAlchemy models. Deliberately small: executions, steps, checkpoints.
-
-Failures and verifications are kept inline on the Step rather than split out —
-one less join to read an execution back, one less table to migrate.
-"""
+"""Execution history and optional post-run benchmark evidence."""
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -47,12 +43,23 @@ class Execution(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    evidence: Mapped[BenchmarkEvidence | None] = relationship(
+        cascade="all, delete-orphan", lazy="joined",
+    )
     steps: Mapped[list[Step]] = relationship(
         back_populates="execution", cascade="all, delete-orphan", order_by="Step.index"
     )
     checkpoints: Mapped[list[Checkpoint]] = relationship(
         back_populates="execution", cascade="all, delete-orphan", order_by="Checkpoint.step_index"
     )
+
+
+class BenchmarkEvidence(Base):
+    __tablename__ = "benchmark_evidence"
+
+    execution_id: Mapped[str] = mapped_column(ForeignKey("executions.id"), primary_key=True)
+    verification: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    recovery: Mapped[list[dict]] = mapped_column(JSON)
 
 
 class Step(Base):

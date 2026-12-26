@@ -9,15 +9,12 @@ Being honest about what it doesn't do is part of the pitch.
   with accessibility-first markup. Real sites are noisier: ad frames,
   cookie banners, shadow DOM, canvas, auth. Each would need a targeted
   primitive.
-- **6 tasks, not 20.** The 20-task spec would stretch surface area
-  without changing the claim. The 6 tasks exercise single-app, cross-app,
-  popup chaos, selector drift, and the honesty test.
+- **Seven default tasks.** The cross-app scenario runs separately in tests.
 - **There is no MCP server.** Not stubbed, not scaffolded — absent. It's
   on the roadmap and `grep -ri mcp packages apps` returns nothing, which
   is the honest state. A 1–2 day follow-up, not a blocker.
-- **The dashboard does not show verifier evidence.** Executions, steps,
-  tiers, latency and tokens are persisted and rendered; verification
-  results are not in the schema and appear only in the benchmark JSON.
+- **Evidence requires a stored benchmark run.** Older rows have no
+  verification history. Baseline deliberately skips verification.
 - **The dashboard polls every 3s; there is no WebSocket streaming.** The
   Vite config proxies a WS path that nothing currently uses.
 - **Docker not shipped.** The one-command script handles local dev.
@@ -65,39 +62,16 @@ Being honest about what it doesn't do is part of the pitch.
 
 ## Benchmark limits
 
-- **The scripted A/B measures reporting honesty, not throughput.** On
-  tasks where nothing fails, baseline and harness run identical action
-  sequences: recovery only engages on a real failure, and the verifier is
-  post-hoc. The headline is "the baseline reports success it didn't
-  earn," not "the harness gets more done." This framing is only valid
-  for the scripted provider; under a real model the two modes sample
-  independently, so the committed Groq run is a single-trial capability
-  check, not a powered comparison.
-- **t05's catch rate is fault injection, not a real-model result.** The
-  100% false-completion that the verifier catches in t05 comes from a
-  scripted driver that deliberately claims `done` without acting — the
-  same category of controlled fault as `/__chaos`. In the fresh
-  twelve-cell real-model run, the declared checks detected **zero** false
-  completions; CRM has no oracle, so this is not complete detection coverage.
-  The t05 number proves the mechanism works; it is not evidence that real models lie on
-  this task set. A task that provokes genuine over-claiming under a real
-  model is on the roadmap.
-- **The committed scripted run exercises the harness, not model quality.**
-  Scripted mode is deterministic and CI-safe; it proves the plumbing, not
-  that a model reasons well. A real-model Groq run is committed alongside
-  it ([fresh runner output](../benchmarks/results/20261226T125233Z_groq.json))
-  as a capability check, not a powered A/B.
-- **Six tasks is a small n.** 5 trials x 6 tasks x 2 modes. Enough to
-  demonstrate the scripted mechanism; the real-model run uses one trial
-  per cell and does not establish a general reliability rate.
-- **Assertions cover only part of each instruction.** t02 has no oracle
-  assertions: its `oracle_passed=True` is a default, not independent evidence.
-  Its harness cell checks the CRM detail URL and heading; baseline has no
-  independent completion check. t01 checks a saved draft of at least 20
-  characters and no collateral drafts; t04–t06 check a saved nonempty draft.
-  These checks do not establish reply quality or the requested 15-minute
-  promise. t03's oracle checks title and attendee, and its verifier checks
-  attendee text; neither checks the requested event date or time.
+- The scripted sweep repeats seven tasks five times in each mode. t05
+  injects a false completion. t07 injects a single HTTP 503 on a safe GET.
+  Its 0/5 versus 5/5 result applies to a fixed script. A model may decide
+  to retry on its own, and persistent outages may exhaust the retry budget.
+- The earlier Groq sweep sampled each of six tasks once. It predates the
+  CRM oracle, calendar date/time checks, ETA wording checks and t07.
+- The CRM oracle checks the last record served and final URL. It cannot
+  establish how the agent found that record. The ETA pattern recognizes
+  common time commitments but cannot determine intent or reply quality.
+  The calendar check requires one matching event, without checking for duplicates.
 
 ## Reliability limits
 

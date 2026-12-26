@@ -117,7 +117,9 @@ class BrowserExecutor:
         try:
             match action:
                 case Navigate(url=url):
-                    await self.page.goto(url, wait_until="domcontentloaded")
+                    response = await self.page.goto(url, wait_until="domcontentloaded")
+                    if response and response.status >= 400:
+                        return self._err("navigate", f"HTTP {response.status}", self._ms(t0))
                     return self._ok("navigate", duration_ms=self._ms(t0))
                 case Click(target=tgt):
                     resolved = await resolve(self.page, tgt)

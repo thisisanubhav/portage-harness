@@ -121,4 +121,4 @@ def test_reset_clears_mutations_and_chaos(client: TestClient) -> None:
 
     state = client.get("/__state").json()
     assert state["counts"]["drafts"] == 0
-    assert state["chaos"] == {"selector_drift": False, "nav_stall_ms": 0, "popup": False}
+    assert state["chaos"] == {"selector_drift": False, "nav_stall_ms": 0, "popup": False, "ticket_503_once": False}
