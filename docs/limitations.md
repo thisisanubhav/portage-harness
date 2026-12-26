@@ -54,9 +54,32 @@ Being honest about what it doesn't do is part of the pitch.
   signal. Confidence drops to `medium` when it disagrees with the
   deterministic verifier; the deterministic result always wins. On a
   model that hallucinates verification it would be loud but harmless.
-- **Semantic resolver weakness is logged, not corrected.** When `css`
-  wins, the dashboard shows red tier bars. Nothing automatically falls
-  back to vision or asks the LLM to try again with a different target.
+- **Semantic resolver weakness is logged; vision covers only total
+  failure.** When `css` wins, the dashboard shows red tier bars — a `css`
+  win still means the target *resolved*, so it does not trigger vision.
+  The vision fallback engages only when DOM resolution finds *nothing*
+  (a canvas control, an unnamed icon): it locates the target in a
+  screenshot and clicks by coordinate. Scope is deliberately narrow:
+  `Click` only (no typing into a vision-located field), named targets
+  only, and — the key limit — **benign actions only**. A consequential
+  control (Send, Pay, Delete…) is DOM-only and is never clicked by
+  vision; it fails honestly if the DOM can't resolve it, because a pixel
+  click on a nameless control has no trustworthy proof it is the approved
+  one. Vision does not scroll a below-the-fold target into view.
+- **A benign click mislocated onto a nameless consequential control is
+  only guarded by the model-read label.** If a named DOM control sits
+  under the located point, the harness verifies its real name via
+  `elementFromPoint`; a canvas control has no name to verify, so the sole
+  guard is that the model reports a non-consequential label. A model that
+  both mislocates *and* misreads the label could slip through. The chosen
+  mitigation is scope (benign-only) plus the effect check, not a
+  second model-checks-model pass.
+- **Vision accuracy is model-dependent and unproven here.** The mechanism
+  and every guard are tested deterministically (`tests/test_vision.py`),
+  but a real model's coordinate accuracy has not been measured: the
+  configured provider lists no image-capable model. Like the verifier's
+  model judge, the vision locator is a clearly-labeled, model-quality-
+  dependent signal, not a guarantee.
 - **Resume replays the LLM, not the browser.** When an execution
   resumes, the browser is re-navigated to the checkpoint URL. Any
   in-flight typed-but-unsaved state is gone — which is correct, because
@@ -127,7 +150,10 @@ that would bite first are:
 
 1. The semantic resolver's `role+name` tier would stop winning so
    dominantly — real pages have weaker accessibility markup. The `css`
-   escape-hatch share would rise, and you'd want a vision fallback.
+   escape-hatch share would rise. The vision fallback (shipped here as a
+   tested mechanism, not yet proven with a real model) is the answer when
+   resolution fails outright; you would point it at a real vision model
+   and measure its accuracy on your pages.
 2. The policy engine's consequential-name list would need per-site
    tuning. You'd curate `allow_hosts` and `consequential_name_markers`
    from a real inventory, not a hunch.

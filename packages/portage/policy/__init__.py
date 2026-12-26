@@ -6,6 +6,7 @@ from portage.policy.policy import (
     check_action,
     check_navigate,
     is_consequential,
+    name_is_consequential,
     redact,
 )
 
@@ -16,5 +17,6 @@ __all__ = [
     "check_action",
     "check_navigate",
     "is_consequential",
+    "name_is_consequential",
     "redact",
 ]

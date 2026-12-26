@@ -56,6 +56,7 @@ from portage.recovery import RecoveryConfig, RecoveryEngine
 from portage.runtime import AgentRuntime, RuntimeConfig
 from portage.schemas.task import Task
 from portage.verifier import verify
+from portage.vision import build_vision_locator
 
 REPO = Path(__file__).resolve().parents[1]
 RESULTS_DIR = REPO / "benchmarks" / "results"
@@ -144,12 +145,17 @@ async def _run_trial(
     async with BrowserExecutor(headless=True) as ex:
         recovery = None
         if recovery_enabled:
+            # Never attach a live vision locator to a scripted benchmark, even if
+            # PORTAGE_VISION_ENABLED is set in .env — a deterministic sweep must not
+            # start calling a model.
+            locator = None if isinstance(provider, ScriptedProvider) else build_vision_locator()
             recovery = RecoveryEngine(
                 ex,
                 RecoveryConfig(
                     max_retries_per_step=2, initial_backoff_ms=100,
                     policy=PolicyConfig(),
                 ),
+                locator=locator,
             )
         runtime = AgentRuntime(
             provider=provider, executor=ex,

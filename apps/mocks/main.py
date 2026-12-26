@@ -233,6 +233,7 @@ class ChaosUpdate(BaseModel):
     nav_stall_ms: int | None = None
     popup: bool | None = None
     ticket_503_once: bool = False
+    canvas_controls: bool | None = None
 
 
 @app.post("/__chaos")

@@ -47,6 +47,18 @@ class ProviderError(RuntimeError):
         return self.status in RETRYABLE_STATUS or self.status is None  # None == transport
 
 
+def _to_wire(m: Message) -> dict[str, Any]:
+    """OpenAI-compatible message dict. Text-only messages keep a string
+    `content`; a message with images becomes the multimodal content-array form.
+    The `images` field itself is never sent."""
+    if not m.images:
+        return {"role": m.role, "content": m.content}
+    parts: list[dict[str, Any]] = [{"type": "text", "text": m.content}]
+    for url in m.images:
+        parts.append({"type": "image_url", "image_url": {"url": url}})
+    return {"role": m.role, "content": parts}
+
+
 def _parse_retry_after(r: httpx.Response) -> float | None:
     """Server-suggested wait, in seconds. Header first, then the message body
     (Groq puts 'try again in 3.9s' there even when the header is absent)."""
@@ -112,7 +124,7 @@ class OpenAICompatibleProvider:
     ) -> CompletionResult:
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [m.model_dump() for m in messages],
+            "messages": [_to_wire(m) for m in messages],
             "temperature": temperature,
         }
         if json:

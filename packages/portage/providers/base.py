@@ -16,6 +16,11 @@ MessageRole = Literal["system", "user", "assistant", "tool"]
 class Message(BaseModel):
     role: MessageRole
     content: str
+    # Optional image inputs for vision calls, as data URLs
+    # ("data:image/png;base64,...."). Empty for the text-only path, which is
+    # every call except the vision locator. `content` stays a plain string; the
+    # provider assembles the multimodal wire format only when this is non-empty.
+    images: list[str] = []
 
 
 class CompletionResult(BaseModel):

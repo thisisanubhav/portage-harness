@@ -118,7 +118,7 @@ function ModeBadge({ mode }: { mode: string }) {
 }
 
 function TierBar({ counts }: { counts: Record<string, number> }) {
-  const order = ['role+name', 'label', 'placeholder', 'text', 'css']
+  const order = ['role+name', 'label', 'placeholder', 'text', 'css', 'vision']
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   if (!total) return <span className="text-neutral-600 text-xs mono">—</span>
   return (
@@ -132,6 +132,7 @@ function TierBar({ counts }: { counts: Record<string, number> }) {
           tier === 'label' ? 'bg-sky-500' :
           tier === 'placeholder' ? 'bg-indigo-500' :
           tier === 'text' ? 'bg-amber-500' :
+          tier === 'vision' ? 'bg-fuchsia-500' :
           'bg-rose-500'
         return <div key={tier} className={bg} style={{ width: `${w}%` }} />
       })}
@@ -562,6 +563,7 @@ function TierPill({ tier }: { tier: string }) {
     tier === 'label' ? 'text-sky-300 bg-sky-950 border-sky-900' :
     tier === 'placeholder' ? 'text-indigo-300 bg-indigo-950 border-indigo-900' :
     tier === 'text' ? 'text-amber-300 bg-amber-950 border-amber-900' :
+    tier === 'vision' ? 'text-fuchsia-300 bg-fuchsia-950 border-fuchsia-900' :
     'text-rose-300 bg-rose-950 border-rose-900'
   return <span className={`text-[10px] px-1.5 py-0.5 border rounded ${cls}`}>{tier}</span>
 }

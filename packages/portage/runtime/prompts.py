@@ -3,6 +3,14 @@ from __future__ import annotations
 
 _SCREENSHOT_SHAPE = '\n- {"kind": "screenshot"}'
 
+_VISION_HINT = (
+    "\n7. A control you can see may be missing from the list (for example drawn on "
+    "a canvas, with no accessible name). If the task needs such a control, still "
+    'emit a click with its role and the visible label you expect (e.g. {"kind": '
+    '"click", "target": {"role": "button", "name": "Send reply"}}); when the DOM '
+    "cannot find it, the harness locates it visually and clicks it for you."
+)
+
 _PROMPT_TEMPLATE = """You are a browser agent. Each step you receive a page observation and reply with EXACTLY ONE action as a bare JSON object. No prose. No code fences.
 
 Action shapes (choose exactly one):
@@ -19,10 +27,10 @@ Rules:
 3. Emit ONE action per reply, as bare JSON (no markdown, no prose).
 4. Call "done" only after you have taken the actions the task requires AND you can point to an on-page signal that confirms it (e.g. a "Draft saved." status, a success flash, or the URL changed). Never call done speculatively.
 5. If an action fails, read the error in the previous step and try a different target or strategy.
-6. Keep the number of steps minimal. Do not re-navigate or re-click if nothing has changed. The observation already contains the page state — you do not need a screenshot to "see" it."""
+6. Keep the number of steps minimal. Do not re-navigate or re-click if nothing has changed. The observation already contains the page state — you do not need a screenshot to "see" it.{vision}"""
 
 
-def build_system_prompt(*, screenshots_enabled: bool = False) -> str:
+def build_system_prompt(*, screenshots_enabled: bool = False, vision_enabled: bool = False) -> str:
     """The action menu must reflect what the executor can actually do.
 
     When screenshots are disabled (the default), the executor's screenshot
@@ -33,7 +41,8 @@ def build_system_prompt(*, screenshots_enabled: bool = False) -> str:
     straight no-op screenshots before the budget cut it off. If the capability
     isn't live, don't advertise it."""
     return _PROMPT_TEMPLATE.format(
-        screenshot=_SCREENSHOT_SHAPE if screenshots_enabled else ""
+        screenshot=_SCREENSHOT_SHAPE if screenshots_enabled else "",
+        vision=_VISION_HINT if vision_enabled else "",
     )
 
 

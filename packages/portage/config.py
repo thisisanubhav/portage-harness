@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
 
+    # Vision fallback (off by default). When enabled, set a vision-capable model
+    # id served by the SAME OpenAI-compatible endpoint as the active provider
+    # (e.g. a Groq vision model). Never guess an id — check the provider's model
+    # list. The locator degrades to not-found on any error, so a wrong id is loud
+    # but not fatal.
+    portage_vision_enabled: bool = False
+    portage_vision_model: str = ""
+
     # Runtime
     portage_db_url: str = "sqlite+aiosqlite:///./portage.db"
     portage_mock_url: str = "http://127.0.0.1:8081"

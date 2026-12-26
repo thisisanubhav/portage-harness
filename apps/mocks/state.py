@@ -59,6 +59,10 @@ class ChaosConfig:
     # Injects a dismissable modal on inbox pages.
     popup: bool = False
     ticket_503_once: bool = False
+    # Draws the "Send reply" control on a <canvas> with no accessible name/role/
+    # text. Every DOM resolver tier returns 0 for it, so only the vision fallback
+    # can act on it. Off by default.
+    canvas_controls: bool = False
 
 
 @dataclass

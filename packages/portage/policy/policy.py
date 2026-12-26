@@ -119,9 +119,16 @@ def check_navigate(action: Navigate, policy: PolicyConfig) -> None:
         raise PolicyDenied(action, f"host {host!r} not in allowlist {sorted(policy.allowed_hosts)}")
 
 
+def name_is_consequential(name: str, policy: PolicyConfig) -> bool:
+    """Marker test on a bare accessible name. The vision fallback uses this on the
+    label it read from the screenshot, so a model-read 'Send' is gated too."""
+    lowered = (name or "").lower()
+    return any(marker in lowered for marker in policy.consequential_name_markers)
+
+
 def _is_consequential(action: Click | Type, policy: PolicyConfig) -> bool:
-    name = ((getattr(action, "target", None) and action.target.name) or "").lower()
-    return any(marker in name for marker in policy.consequential_name_markers)
+    name = (getattr(action, "target", None) and action.target.name) or ""
+    return name_is_consequential(name, policy)
 
 
 def _check_interactive(action: Click | Type, policy: PolicyConfig) -> None:

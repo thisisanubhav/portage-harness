@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 _ACTION_ADAPTER = TypeAdapter(Action)
+# Separates the field values a human is approving from the page's element list in
+# an approval snapshot. The dashboard splits on it. Keep in sync with App.tsx.
+_PAGE_ELEMENTS_DELIM = "===PAGE ELEMENTS==="
 
 # One entry per prior action, as consumed by prompts.format_history.
 # Keys: "action_json", "result_summary", "short".
@@ -197,8 +200,10 @@ class AgentRuntime:
             raise ValueError("a human gate requires both a store and a recovery engine")
         # Built once from config: the action menu must match what the
         # executor can actually do this run (see build_system_prompt).
+        vision_enabled = recovery is not None and getattr(recovery, "locator", None) is not None
         self._system_prompt = build_system_prompt(
-            screenshots_enabled=self.config.screenshots
+            screenshots_enabled=self.config.screenshots,
+            vision_enabled=vision_enabled,
         )
 
     async def _dispatch(
@@ -244,9 +249,16 @@ class AgentRuntime:
             fields = await self._full_field_values()
             parts = []
             if fields:
+                # Neutralize the delimiter if it appears inside a field value, so a
+                # message that happens to contain it can't make the dashboard treat
+                # the rest of the message as page elements.
+                fields = fields.replace(_PAGE_ELEMENTS_DELIM, "===page elements===")
                 parts.append("Field values (full, non-secret):\n" + fields)
-            parts.append(last_obs.snapshot)
-            snapshot = "\n\n".join(parts)
+            # Explicit delimiter so the dashboard can show the field values — the
+            # exact content being sent — expanded, and keep the longer element list
+            # behind an expander, without guessing where one ends.
+            parts.append(_PAGE_ELEMENTS_DELIM + "\n" + last_obs.snapshot)
+            snapshot = "\n".join(parts)
             marker = "\n…[snapshot truncated]"
             if len(snapshot) > max_len:
                 snapshot = snapshot[: max_len - len(marker)] + marker
@@ -331,7 +343,12 @@ class AgentRuntime:
             if (time.monotonic() - t0 - self._approval_wait_s) > self.config.max_seconds:
                 record.reason = "max_seconds"
                 break
-            if record.input_tokens + record.output_tokens > self.config.max_tokens:
+            # Include vision-locate tokens spent so far: they are folded into the
+            # record only at loop end, so the budget check must add them explicitly
+            # or a run leaning on vision could overrun max_tokens unnoticed.
+            vis = (self.recovery.vision_input_tokens + self.recovery.vision_output_tokens
+                   if self.recovery is not None else 0)
+            if record.input_tokens + record.output_tokens + vis > self.config.max_tokens:
                 record.reason = "max_tokens"
                 break
 
@@ -438,6 +455,10 @@ class AgentRuntime:
 
         record.duration_ms = int((time.monotonic() - t0) * 1000)
         record.tier_counts = self.executor.tier_counts
+        # Vision-locate calls spend tokens too; count them in the run's totals.
+        if self.recovery is not None:
+            record.input_tokens += self.recovery.vision_input_tokens
+            record.output_tokens += self.recovery.vision_output_tokens
 
         if self.store:
             # Budget-driven exits are resumable; mark them interrupted rather

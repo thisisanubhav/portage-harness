@@ -35,6 +35,36 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# Finds the interactive control under a normalized point. Climbs from the hit
+# node to the nearest interactive ancestor; reports its accessible name so the
+# recovery engine can verify a vision click lands on the requested control. A
+# canvas is 'interactive' here but carries no accessible name — exactly the case
+# vision exists for.
+_ELEMENT_AT_JS = """
+([nx, ny, w, h]) => {
+  const x = Math.round(nx * w), y = Math.round(ny * h);
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return { hit: false };
+  const sel = 'a,button,input,select,textarea,summary,canvas,[role=button],[role=link],[onclick]';
+  const isInteractive = (e) => !!(e && e.matches && e.matches(sel));
+  let cur = hit;
+  while (cur && cur !== document.body && !isInteractive(cur)) cur = cur.parentElement;
+  const el = isInteractive(cur) ? cur : hit;
+  const name = (
+    (el.getAttribute && el.getAttribute('aria-label')) ||
+    el.innerText || el.value ||
+    (el.getAttribute && el.getAttribute('alt')) || ''
+  );
+  return {
+    hit: true,
+    tag: (el.tagName || '').toLowerCase(),
+    role: (el.getAttribute && el.getAttribute('role')) || '',
+    name: (name || '').trim().slice(0, 200),
+    interactive: isInteractive(el),
+  };
+}
+"""
+
 
 class BrowserExecutor:
     """Async context manager wrapping a Playwright page."""
@@ -110,6 +140,51 @@ class BrowserExecutor:
         await self.page.screenshot(path=str(path), full_page=False)
         return str(path)
 
+    # ---- vision-fallback primitives ----
+
+    async def screenshot_bytes(self) -> bytes:
+        """Viewport PNG as bytes, for the vision locator. `scale="css"` keeps the
+        pixel grid aligned with CSS coordinates so a normalized point maps back to
+        a real click position regardless of device pixel ratio."""
+        return await self.page.screenshot(scale="css")
+
+    async def page_signature(self) -> tuple[str, int]:
+        """Fingerprint of the current page: (url, hash of the full visible body
+        text). Used to tell whether a coordinate click actually did anything — a
+        pixel click always 'succeeds' mechanically, so effect must be checked.
+
+        Full body text, not the interactive snapshot: a status span or flash
+        ('Draft saved.', an 'open' -> 'replied' badge) that the interactive
+        snapshot omits is exactly the kind of change a click produces; using the
+        snapshot would make a real change look like none.
+
+        Raises if the body can't be read (e.g. mid-navigation). The caller decides
+        what that means — never silently treat an unreadable page as 'changed',
+        which would report a click that did nothing as a success."""
+        body = await self.page.inner_text("body", timeout=2000)
+        return self.page.url, hash(body)
+
+    async def element_at(self, nx: float, ny: float) -> dict:
+        """What interactive control, if any, sits under a normalized point. The
+        recovery engine uses the REAL element's accessible name — not the label a
+        model reports — to refuse a vision click that lands on a control other than
+        the one requested, or on a consequential one that wasn't approved."""
+        w, h = self.viewport
+        return await self.page.evaluate(_ELEMENT_AT_JS, [nx, ny, w, h])
+
+    async def click_at(self, nx: float, ny: float) -> ActionResult:
+        """Click a normalized ([0,1]) point, mapped to viewport pixels. Records the
+        `vision` tier so the dashboard shows when the semantic path was bypassed."""
+        t0 = time.monotonic()
+        w, h = self.viewport
+        x, y = int(nx * w), int(ny * h)
+        try:
+            await self.page.mouse.click(x, y)
+            self._record_tier("vision")
+            return self._ok("click", tier="vision", duration_ms=self._ms(t0))
+        except Exception as e:
+            return self._err("click", f"click_at: {type(e).__name__}: {e}", self._ms(t0))
+
     # ---- single step ----
 
     async def step(self, action: Action) -> ActionResult:
@@ -163,7 +238,10 @@ class BrowserExecutor:
                 case _:
                     return self._err(action.kind, "unknown action kind", self._ms(t0))
         except ResolutionFailure as e:
-            return self._err(action.kind, f"resolve: {e}", self._ms(t0), target=getattr(action, "target", None))
+            return self._err(
+                action.kind, f"resolve: {e}", self._ms(t0),
+                target=getattr(action, "target", None), resolution_failed=True,
+            )
         except PWTimeoutError as e:
             return self._err(action.kind, f"timeout: {e}", self._ms(t0), target=getattr(action, "target", None))
         except Exception as e:
@@ -194,10 +272,14 @@ class BrowserExecutor:
     def _ok(self, kind: str, **kw) -> ActionResult:
         return ActionResult(ok=True, kind=kind, url=self.page.url, **kw)
 
-    def _err(self, kind: str, msg: str, duration_ms: int, target=None) -> ActionResult:
+    def _err(
+        self, kind: str, msg: str, duration_ms: int, target=None,
+        resolution_failed: bool = False,
+    ) -> ActionResult:
         return ActionResult(
             ok=False, kind=kind, error=msg, duration_ms=duration_ms,
             url=self.page.url if self._page else "", target=target,
+            resolution_failed=resolution_failed,
         )
 
     def _ms(self, t0: float) -> int:
