@@ -18,7 +18,7 @@ def client() -> TestClient:
 
 def test_seed_counts(client: TestClient) -> None:
     state = client.get("/__state").json()
-    assert state["counts"] == {"tickets": 8, "customers": 6, "events": 0, "drafts": 0}
+    assert state["counts"] == {"tickets": 8, "customers": 6, "events": 0, "drafts": 0, "sent": 0}
 
 
 def test_inbox_list_renders_all_tickets(client: TestClient) -> None:

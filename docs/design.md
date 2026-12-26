@@ -48,6 +48,35 @@ benchmark run, `role+name` wins 100% of resolutions. The test
 control — if a CSS-coupled agent DIDN'T break under drift, the demo would
 prove nothing.
 
+## Human-in-the-loop: hold the page, don't resume it
+
+The gate pauses before a consequential action and waits for a person. The
+non-obvious decision is that it keeps the live browser page **open** and polls,
+rather than reusing the checkpoint/resume path. Resume only restores a URL (see
+the limitations note): if the agent has typed a reply but not sent it, a
+checkpoint restore would lose that text while the history still says "already
+happened — do not repeat." The agent could then submit an empty form. Holding
+the page is the correct seam for "step in anytime."
+
+Three rules fall out of treating this as *review of an irreversible step*:
+
+- **One approval, one attempt.** An approved write runs once with no retry. A
+  retry could submit twice if the first click landed but reported failure —
+  the opposite of what review is for.
+- **A rejection is a failed outcome, with the note attached.** The guidance
+  goes back into the agent's context so it can change course, and the rejection
+  counts toward loop detection, so an agent that keeps re-proposing the *same*
+  rejected action is eventually stopped (an agent that alternates actions can
+  still slip the loop window — that bound is `max_steps`).
+- **The wait is excluded from the time budget, and a timeout never approves.**
+  A person taking five minutes must not trip `max_seconds` the instant they
+  approve; and silence ends the run *interrupted* with no side effect.
+
+Policy stays pure: it only *classifies* an action as consequential. The async
+wait lives in the runtime, and the decision is carried over SQLite — the same
+store the dashboard reads — so the agent process and the dashboard/API need no
+direct channel. That is the whole integration surface.
+
 ## Why the baseline is the same runtime
 
 The temptation is to make the baseline a different, dumber agent. That's

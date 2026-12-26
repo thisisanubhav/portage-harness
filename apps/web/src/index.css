@@ -45,7 +45,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #4fd5bd; outline-
 .overview h1 { font-size: 25px; line-height: 1.2; margin: 0; letter-spacing: -.045em; font-weight: 680; }
 .overview p { color: #91a1af; font-size: 12px; margin: 5px 0 0; }
 .updated { color: #81909f; font: 11px ui-monospace, monospace; white-space: nowrap; }
-.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.stat-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px; }
 .stat-card { min-height: 86px; border: 1px solid #2b3845; border-radius: 11px; padding: 12px 16px; background: #151e28cc; display: grid; grid-template-columns: 1fr auto; align-content: space-between; }
 .stat-card span { color: #b5c0ca; font-size: 11px; }
 .stat-card strong { grid-row: span 2; font-size: 31px; line-height: 1; align-self: center; font-weight: 650; letter-spacing: -.06em; }

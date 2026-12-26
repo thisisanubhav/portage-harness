@@ -16,6 +16,7 @@ Delivered phase-by-phase; each landed as one commit after lint + tests.
 | 10 | Dashboard with live SQLite read | shipped |
 | 11 | Benchmark runner + A/B results | shipped |
 | 12 | Docs, design doc, demo script | shipped |
+| 13 | Human-in-the-loop gate on consequential actions (pause, hold the live page, approve/reject with guidance in the dashboard) | shipped |
 
 Git log is the audit trail; each commit message states what was built and
 what was tested.
@@ -32,7 +33,10 @@ See [`limitations.md`](limitations.md) for the long version.
 ## Planned next
 
 1. **Mid-run verifier.** Move the verifier from end-of-task into an inner
-   feedback loop the LLM can read.
+   feedback loop the LLM can read. This also unlocks a second
+   human-in-the-loop trigger: pausing on a *low-confidence completion*, not
+   only on a consequential action (the gate's completion trigger is designed
+   but not shipped for exactly this reason).
 2. **Alt-strategy hints in the recovery engine.** Suggest widened targets
    in the observation when a resolver fails.
 3. **Replan trigger when loop detection fires.** Re-invoke the planner

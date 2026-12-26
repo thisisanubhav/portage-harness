@@ -52,6 +52,9 @@ class Execution(Base):
     checkpoints: Mapped[list[Checkpoint]] = relationship(
         back_populates="execution", cascade="all, delete-orphan", order_by="Checkpoint.step_index"
     )
+    approvals: Mapped[list[Approval]] = relationship(
+        back_populates="execution", cascade="all, delete-orphan", order_by="Approval.id"
+    )
 
 
 class BenchmarkEvidence(Base):
@@ -88,6 +91,46 @@ class Step(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     execution: Mapped[Execution] = relationship(back_populates="steps")
+
+
+class Approval(Base):
+    """One human-in-the-loop approval request for a consequential action.
+
+    A separate table on purpose: the engine only ever runs `create_all`, which
+    creates missing tables but never alters existing ones. Adding columns to
+    `executions` would silently not apply to an existing `.db`; a new table does
+    apply cleanly. The execution's own lifecycle is tracked by reusing its
+    `status` column (`awaiting_approval`), not by a new column here.
+    """
+
+    __tablename__ = "approvals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("executions.id", ondelete="CASCADE"), index=True
+    )
+    step_index: Mapped[int] = mapped_column(Integer)
+    # Why the agent paused: "consequential_action" today. The low-confidence
+    # completion trigger is deliberately not shipped in this version.
+    kind: Mapped[str] = mapped_column(String(32), default="consequential_action")
+    action_kind: Mapped[str] = mapped_column(String(32), default="")
+    action_json: Mapped[str] = mapped_column(Text, default="")
+    target_label: Mapped[str] = mapped_column(String(256), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(String(1024), default="")
+    # Compact page snapshot captured at pause time, so the human sees what the
+    # agent would act on (e.g. the exact draft text about to be sent).
+    snapshot: Mapped[str] = mapped_column(Text, default="")
+
+    # pending | approved | rejected | expired
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    decided_by: Mapped[str] = mapped_column(String(128), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    execution: Mapped[Execution] = relationship(back_populates="approvals")
 
 
 class Checkpoint(Base):

@@ -81,14 +81,37 @@ def redact(text: str) -> str:
 # ---- decisions ----
 
 def check_action(action: Action, policy: PolicyConfig) -> None:
-    """Raises PolicyDenied if the action violates policy."""
+    """Raises PolicyDenied if the action violates policy.
+
+    This is the synchronous gate: a `Navigate` off the allowlist is denied, and
+    a consequential interactive action is passed to the sync `approver`. The
+    async human-in-the-loop path (see `handoff`) does NOT use this for its
+    approval decision; it classifies with `is_consequential` and awaits a human.
+    """
     if isinstance(action, Navigate):
-        _check_navigate(action, policy)
+        check_navigate(action, policy)
     elif isinstance(action, Click | Type):
         _check_interactive(action, policy)
 
 
-def _check_navigate(action: Navigate, policy: PolicyConfig) -> None:
+def is_consequential(action: Action, policy: PolicyConfig) -> bool:
+    """True when the action is a write the harness should not take unreviewed.
+
+    Pure classification, no I/O. The async handoff gate calls this to decide
+    whether to pause for a human.
+
+    Known gap (documented in limitations): this matches on the target's
+    accessible *name*. A click whose target is given only as a raw `css`
+    selector, with no name, is not classified consequential. There is no
+    key-press/Enter action in the schema, so form submits go through a named
+    button, which this does catch.
+    """
+    if isinstance(action, Click | Type):
+        return _is_consequential(action, policy)
+    return False
+
+
+def check_navigate(action: Navigate, policy: PolicyConfig) -> None:
     if not policy.allowed_hosts:
         return
     host = (urlparse(action.url).hostname or "").lower()

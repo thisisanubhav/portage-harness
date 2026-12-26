@@ -25,7 +25,18 @@ Being honest about what it doesn't do is part of the pitch.
 
 - **Verification is post-run.** The benchmark invokes the verifier after
   the runtime stops, including failed runs. It does not feed verification
-  evidence back to the agent during execution.
+  evidence back to the agent during execution. The human-in-the-loop
+  gate is the one place the harness pauses *mid-run*, and it fires on a
+  consequential action, not on verification. Pausing to let a human
+  confirm a *low-confidence completion* is planned, not shipped —
+  the verifier would have to move into the loop first.
+- **The human gate is in the runtime, but the CLI drives it, not a
+  running server.** The demo (`scripts/handoff_demo.py`) runs the agent
+  as its own process that shares the dashboard's SQLite; the dashboard
+  writes the decision and the agent's poll resumes. There is no API
+  endpoint that *launches* a run — executions are still started from the
+  CLI. A run with no store+recovery can't gate, and constructing one that
+  way raises.
 - **Recovery engine does not synthesize.** On a failure it retries the
   same action; the LLM gets to try a different approach on the next step.
   A bad LLM in a loop of *failing* actions is caught by loop detection,
@@ -87,7 +98,13 @@ Being honest about what it doesn't do is part of the pitch.
 - **The policy engine's consequential-name markers are English
   substrings.** An agent on a non-English site would bypass them. A
   real policy for a real site would be a allowlist of specific accessible
-  names, not a fuzzy marker list.
+  names, not a fuzzy marker list. The human-in-the-loop gate inherits
+  this: it classifies an action as consequential from the target's
+  accessible *name*. A click supplied only as a raw `css` selector (no
+  name) is not classified, so it is not gated. There is no key-press /
+  Enter action in the schema, so form submits go through a named button,
+  which the gate does catch — but "every consequential action is gated"
+  holds only for named targets.
 
 ## Security caveats
 

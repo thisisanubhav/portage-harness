@@ -65,14 +65,44 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | "No checks declared" is reported as `not_checked`, never as a failure. | `tests/test_verifier.py::test_no_checks_reports_not_checked_not_failed` |
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
+| The agent pauses before a consequential action and sends only what a human approves; an approved send runs exactly once; a rejection blocks it and returns the human's note to the agent. | `tests/test_handoff.py` |
 
-**89 tests. Run `uv run pytest`.**
+**105 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
 context marked "already happened — do not repeat them." Whether a given model
 heeds that is a model property, not a harness guarantee. The test asserts the
 mechanism, not the model.
+
+## Human-in-the-loop: step in before it sends
+
+The harness owns reliability; a human owns the irreversible call. When the
+agent is about to take a **consequential** action (send, submit, pay, delete,
+post), it pauses, holds the live browser page, and writes an approval request
+to the same SQLite the dashboard reads. The dashboard shows a "waiting for you"
+banner with the action, the target, and a snapshot of the page the agent would
+act on. You **approve** it, or **reject with guidance**:
+
+- **Approve** → the held page resumes and the action runs **once** (an approved
+  write is never retried — one approval, one attempt).
+- **Reject** → the action never reaches the site, and your note is returned to
+  the agent as context for its next step.
+- **No answer** → on timeout the run ends *interrupted* with no side effect; it
+  is never silently approved.
+
+The agent holds the page open the whole time rather than checkpoint-and-resume,
+so text it has already typed is still there when you approve. The wait does not
+count against the run's time budget. This is review of a consequential step —
+approve or reject with guidance — not taking over the browser.
+
+See it live (deterministic, no model or API key needed):
+
+```bash
+./scripts/dev.sh                          # mocks + api + dashboard
+uv run python scripts/handoff_demo.py     # drafts a reply, then pauses to SEND
+# open http://127.0.0.1:5173 and Approve or Reject the banner
+```
 
 ## Scripted benchmarks
 
@@ -195,7 +225,8 @@ attempts and retries. Older rows without evidence remain ungraded.
 | `packages/portage/executor/` | Playwright primitives + tiered semantic resolver (role+name → label → placeholder → text → css). Logs which tier won. |
 | `packages/portage/verifier/` | Deterministic checks primary (DOM / URL / text-present), model judge secondary and clearly labeled. Never reads `/__state`. |
 | `packages/portage/recovery/` | Bounded retries with exponential backoff, loop detection, structured events. |
-| `packages/portage/policy/` | Domain allowlist, consequential-action approval gate, secret redaction. |
+| `packages/portage/policy/` | Domain allowlist, consequential-action classification + sync approval gate, secret redaction. |
+| `packages/portage/handoff/` | Human-in-the-loop gate: pause on a consequential action, hold the live page, resolve via a scripted/auto/DB-polling gate. |
 | `packages/portage/memory/` | SQLite persistence: executions, steps, checkpoints. Resume from last checkpoint. |
 | `packages/portage/providers/` | One OpenAI-compatible client (Groq / Ollama / OpenAI) + ScriptedProvider for deterministic tests. |
 | `apps/mocks/` | Three mock apps (inbox, CRM, calendar) in one FastAPI process. `/__state`, `/__chaos`, `/__reset` out-of-band endpoints. |
@@ -213,6 +244,10 @@ See [`docs/limitations.md`](docs/limitations.md). Short list:
 - No vision-first fallback when DOM is unusable.
 - Verifier uses a model fallback — that's model-quality-dependent and
   explicitly labeled.
+- The human gate classifies "consequential" by the target's accessible
+  *name* (English markers). A click given only as a raw `css` selector, or a
+  non-English label, is not caught. Pausing on a low-confidence *completion*
+  is planned, not shipped — the gate guards consequential actions only.
 
 ## License
 

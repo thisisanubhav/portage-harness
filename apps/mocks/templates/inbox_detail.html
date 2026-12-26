@@ -29,7 +29,16 @@
       id="{{ save_button_id }}"
       aria-label="Save draft"
     >{{ save_button_label }}</button>
-    {% if ticket.draft_reply %}
+    <button
+      type="submit"
+      class="primary"
+      formaction="/inbox/{{ ticket.id }}/send"
+      id="btn-send-reply"
+      aria-label="Send reply"
+    >Send reply</button>
+    {% if ticket.sent_reply %}
+      <span class="muted">Reply sent.</span>
+    {% elif ticket.draft_reply %}
       <span class="muted">Draft saved.</span>
     {% endif %}
   </div>

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from portage.handoff import ApprovalRequest, ApprovalTimeout
 from portage.providers import Message, Provider
 from portage.providers.openai_compat import ProviderError
 from portage.runtime.prompts import build_system_prompt, format_step_user_message
@@ -30,6 +31,7 @@ from portage.schemas.task import ExecutionPlan
 
 if TYPE_CHECKING:
     from portage.executor import BrowserExecutor
+    from portage.handoff import HumanGate
     from portage.memory import MemoryStore
     from portage.recovery import RecoveryEngine
 
@@ -73,7 +75,7 @@ class ExecutionRecord:
     instruction: str
     goals: list[str]
     success: bool
-    reason: str  # "done" | "max_steps" | "max_tokens" | "max_seconds" | "fatal"
+    reason: str  # done|max_steps|max_tokens|max_seconds|approval_timeout|provider_error|fatal
     summary: str
     steps: list[StepRecord] = field(default_factory=list)
     input_tokens: int = 0
@@ -174,6 +176,7 @@ class AgentRuntime:
         config: RuntimeConfig | None = None,
         store: MemoryStore | None = None,
         recovery: RecoveryEngine | None = None,
+        gate: HumanGate | None = None,
         mode: str = "harness",  # "harness" | "baseline"
     ) -> None:
         self.provider = provider
@@ -181,17 +184,82 @@ class AgentRuntime:
         self.config = config or RuntimeConfig()
         self.store = store
         self.recovery = recovery
+        self.gate = gate
         self.mode = mode
+        # Seconds spent blocked on a human decision. Excluded from the
+        # wall-clock budget so a slow approval never kills a run that the human
+        # then approved. Reset per run().
+        self._approval_wait_s = 0.0
+        if gate is not None and (store is None or recovery is None):
+            # The gate persists its request through the store and runs through
+            # the recovery engine's consequential path. Without both, a pause
+            # would be invisible and ungated. Fail at construction, not mid-run.
+            raise ValueError("a human gate requires both a store and a recovery engine")
         # Built once from config: the action menu must match what the
         # executor can actually do this run (see build_system_prompt).
         self._system_prompt = build_system_prompt(
             screenshots_enabled=self.config.screenshots
         )
 
-    async def _dispatch(self, action: Action, step_index: int) -> ActionResult:
+    async def _dispatch(
+        self, action: Action, step_index: int, exec_id: str, last_obs: Observation,
+    ) -> ActionResult:
         if self.recovery is not None:
-            return await self.recovery.execute(action, step_index)
+            approve = self._make_approver(exec_id, last_obs) if self.gate else None
+            return await self.recovery.execute(action, step_index, approve=approve)
         return await self.executor.step(action)
+
+    _FIELD_VALUES_JS = r"""
+    () => Array.from(document.querySelectorAll('input, textarea'))
+      .filter(e => e.type !== 'password' && e.type !== 'hidden')
+      .map(e => ({
+        name: e.getAttribute('aria-label') || e.getAttribute('name') || e.id || '(field)',
+        value: e.value || '',
+      }))
+      .filter(f => f.value)
+    """
+
+    async def _full_field_values(self) -> str:
+        """Untruncated, non-secret text field values from the live page, for the
+        human to review before approving. Best-effort: never block the gate on a
+        page-eval error."""
+        try:
+            rows = await self.executor.page.evaluate(self._FIELD_VALUES_JS)
+        except Exception:
+            return ""
+        return "\n".join(f"- {r.get('name', '(field)')}: {r.get('value', '')}" for r in rows)
+
+    def _make_approver(self, exec_id: str, last_obs: Observation):
+        """Build the per-step approval callback the recovery engine calls before
+        a consequential action. It packages the request from what the runtime
+        knows (execution, page state) and accounts the human's thinking time so
+        it does not count against the wall-clock budget."""
+        async def approve(action: Action, step_index: int):
+            assert self.gate is not None
+            # The compact snapshot truncates field values to 80 chars, which could
+            # hide the tail of a message the human is approving. Capture the full,
+            # non-password field values from the live page and show them in full.
+            snapshot = last_obs.snapshot[:8000]
+            fields = await self._full_field_values()
+            if fields:
+                snapshot += "\n\nField values (full, non-secret):\n" + fields
+            req = ApprovalRequest(
+                execution_id=exec_id,
+                step_index=step_index,
+                action_kind=action.kind,
+                action_json=action.model_dump_json(),
+                target_label=_target_label(action) or action.kind,
+                reason="consequential action requires approval",
+                url=last_obs.url,
+                snapshot=snapshot[:8000],
+            )
+            t_wait = time.monotonic()
+            try:
+                return await self.gate.request(req)
+            finally:
+                self._approval_wait_s += time.monotonic() - t_wait
+
+        return approve
 
     async def run(
         self,
@@ -211,11 +279,18 @@ class AgentRuntime:
             summary="",
         )
         t0 = time.monotonic()
+        self._approval_wait_s = 0.0
         history: list[HistoryEntry] = []
         step_offset = 0
 
         # ---- lifecycle: start or resume ----
         if is_resume:
+            if self.store:
+                # The run is live again: reset status so a new approval can flip
+                # it to awaiting, and expire any pending request from the prior
+                # run so it can't be reused as a decision for this one.
+                await self.store.mark_running(exec_id)
+                await self.store.expire_pending_approvals(exec_id)
             step_offset, history = await self._resume_to_checkpoint(exec_id, plan, record)
         else:
             if self.store:
@@ -244,7 +319,9 @@ class AgentRuntime:
         for rel_i in range(self.config.max_steps):
             abs_i = step_offset + rel_i
 
-            if (time.monotonic() - t0) > self.config.max_seconds:
+            # Exclude time blocked on a human: a 5-minute wait the person then
+            # approves must not trip the budget on the very next check.
+            if (time.monotonic() - t0 - self._approval_wait_s) > self.config.max_seconds:
                 record.reason = "max_seconds"
                 break
             if record.input_tokens + record.output_tokens > self.config.max_tokens:
@@ -314,7 +391,21 @@ class AgentRuntime:
                 record.summary = action.summary
                 break
 
-            result = await self._dispatch(action, abs_i)
+            try:
+                result = await self._dispatch(action, abs_i, exec_id, last_obs)
+            except ApprovalTimeout as e:
+                # No human decided in time. The action was NOT taken. End the run
+                # as interrupted (resumable) rather than failed — nobody said no,
+                # they just weren't there. Persist the attempted step first.
+                step.result = ActionResult(
+                    ok=False, kind=action.kind,
+                    error=f"approval timeout: {e}", url=self.executor.page.url,
+                )
+                record.steps.append(step)
+                await self._persist_step(exec_id, step)
+                record.reason = "approval_timeout"
+                record.summary = f"awaiting human approval timed out: {e}"
+                break
             step.result = result
             record.steps.append(step)
             history.append(
@@ -345,7 +436,9 @@ class AgentRuntime:
             # Budget-driven exits are resumable; mark them interrupted rather
             # than failed so a later resume() can pick them up cleanly.
             status = None
-            if not record.success and record.reason in {"max_steps", "max_tokens", "max_seconds"}:
+            if not record.success and record.reason in {
+                "max_steps", "max_tokens", "max_seconds", "approval_timeout",
+            }:
                 status = "interrupted"
             await self.store.finish_execution(
                 execution_id=exec_id,
