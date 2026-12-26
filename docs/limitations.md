@@ -26,9 +26,9 @@ Being honest about what it doesn't do is part of the pitch.
 
 ## Behavioural limits worth naming
 
-- **Verifier runs only after `done`.** A mid-run verifier that could tell
-  the LLM "your last step's evidence looks wrong" is a real improvement
-  and is on the next-steps list.
+- **Verification is post-run.** The benchmark invokes the verifier after
+  the runtime stops, including failed runs. It does not feed verification
+  evidence back to the agent during execution.
 - **Recovery engine does not synthesize.** On a failure it retries the
   same action; the LLM gets to try a different approach on the next step.
   A bad LLM in a loop of *failing* actions is caught by loop detection,
@@ -76,19 +76,28 @@ Being honest about what it doesn't do is part of the pitch.
 - **t05's catch rate is fault injection, not a real-model result.** The
   100% false-completion that the verifier catches in t05 comes from a
   scripted driver that deliberately claims `done` without acting — the
-  same category of controlled fault as `/__chaos`. In the committed
-  real-model run, the model produced **zero** false completions across
-  all six tasks, so the verifier had nothing to catch. The t05 number
-  proves the mechanism works; it is not evidence that real models lie on
+  same category of controlled fault as `/__chaos`. In the fresh
+  twelve-cell real-model run, the declared checks detected **zero** false
+  completions; CRM has no oracle, so this is not complete detection coverage.
+  The t05 number proves the mechanism works; it is not evidence that real models lie on
   this task set. A task that provokes genuine over-claiming under a real
   model is on the roadmap.
 - **The committed scripted run exercises the harness, not model quality.**
   Scripted mode is deterministic and CI-safe; it proves the plumbing, not
   that a model reasons well. A real-model Groq run is committed alongside
-  it (`*_groq.json`) as a capability check — see the next point for why it
-  is not a powered A/B.
+  it ([fresh runner output](../benchmarks/results/20261226T125233Z_groq.json))
+  as a capability check, not a powered A/B.
 - **Six tasks is a small n.** 5 trials x 6 tasks x 2 modes. Enough to
-  demonstrate the mechanism; not enough for a confidence interval.
+  demonstrate the scripted mechanism; the real-model run uses one trial
+  per cell and does not establish a general reliability rate.
+- **Assertions cover only part of each instruction.** t02 has no oracle
+  assertions: its `oracle_passed=True` is a default, not independent evidence.
+  Its harness cell checks the CRM detail URL and heading; baseline has no
+  independent completion check. t01 checks a saved draft of at least 20
+  characters and no collateral drafts; t04–t06 check a saved nonempty draft.
+  These checks do not establish reply quality or the requested 15-minute
+  promise. t03's oracle checks title and attendee, and its verifier checks
+  attendee text; neither checks the requested event date or time.
 
 ## Reliability limits
 

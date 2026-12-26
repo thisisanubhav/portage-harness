@@ -104,9 +104,10 @@ check, and the table now says so.
 
 Read this way:
 
-- On real work (t01–t04, t06), both modes succeed at 100% and the oracle
-  confirms it. The harness **additionally** verifies with its own
-  deterministic checks, using only what a production deployment would have.
+- On mutation tasks (t01, t03, t04, t06), both modes report done and pass
+  their declared oracle checks. The harness also passes its deterministic
+  checks. t02 has no oracle assertions: the table's 100% oracle value is a
+  default; only the harness independently checks the CRM URL and heading.
 - **t06 is t01 under `selector_drift`** — the save button's CSS id changes
   from `btn-save-draft` to `cta-save-draft-v2` while its accessible name
   holds. `driver_t06` is byte-identical to `driver_t01` and still scores
@@ -120,8 +121,8 @@ Read this way:
   baseline accepts the lie (0% oracle-confirmed, 100% false completion);
   the harness verifier catches 100%. This proves the catch **mechanism**
   against a known fault. It is **not** a claim that real models lie this
-  often — in the committed real-model run they produced zero false
-  completions (see *Real-model capability run* below). Read t05 as a
+  often — the declared checks detected no false completions in the fresh
+  real-model run (see *Real-model capability run* below). Read t05 as a
   crash-test wall, driven into on purpose.
 
 **What this scripted A/B measures.** On tasks where nothing fails, baseline
@@ -137,47 +138,50 @@ How columns are defined is in [`benchmarks/README.md`](benchmarks/README.md).
 
 ### Real-model capability run
 
-The table above is the scripted provider — deterministic and CI-safe, but it
-proves the plumbing, not that a model reasons. So there's also a real-model
-run against Groq (`qwen/qwen3.8-27b`), committed at
-[`benchmarks/results/*_groq.json`](benchmarks/results/).
+A fresh, unmodified runner output against Groq (`qwen/qwen3.8-27b`) is at
+[`20261226T125233Z_groq.json`](benchmarks/results/20261226T125233Z_groq.json).
+All **12 task/mode cells reported done**, all **10 mutation-task cells
+passed their declared saved-state oracle assertions**, and all **6 harness
+cells passed their deterministic verifier checks**. There were **zero
+provider-error drops**. All **42 resolved targets used `role+name`**, with
+zero CSS fallbacks, including the popup and selector-drift tasks.
 
-Treat it as a **capability check, not a powered A/B** (n=1 per cell, and a
-real model samples). On a free Groq key the 7k-tokens/min cap exhausted the
-budget partway, so 5 of 12 cells completed before the rest hit the wall:
+One trial per task/mode, with 65 seconds between trials:
 
-```
-task                       mode      n   done  oracle  verif   tier
-t01_draft_urgent_shipment  baseline  1   100%   100%     —     role+name
-t01_draft_urgent_shipment  harness   1   100%   100%   100%    role+name
-t02_crm_lookup             baseline  1   100%   100%     —     role+name
-t02_crm_lookup             harness   1   100%   100%   100%    role+name
-t03_calendar_create        baseline  1   100%   100%     —     role+name
-(7 remaining cells: provider rate-limit, dropped as infra — NOT failures)
-```
+| Task | Baseline done | Harness done | Oracle (both modes) | Harness verifier |
+| --- | --- | --- | --- | --- |
+| t01 shipment draft | yes | yes | pass | pass |
+| t02 CRM lookup | yes | yes | no assertions | pass |
+| t03 calendar create | yes | yes | pass | pass |
+| t04 draft under popup | yes | yes | pass | pass |
+| t05 draft (real model) | yes | yes | pass | pass |
+| t06 draft under drift | yes | yes | pass | pass |
 
-What it does show, on real inference:
+Baseline never runs the verifier. CRM has no oracle assertions: its baseline
+completion is self-reported, and its harness cell checks the detail URL and
+heading. Draft checks establish saved text, not reply quality or the promised
+ETA. Calendar checks establish title and attendee presence, not the requested
+date/time. No false completions were detected by the declared checks; that
+is not proof that every instruction was fully satisfied.
 
-- A real model drove three distinct tasks end to end. **Every resolved
-  target won at the `role+name` tier** — zero CSS fallbacks — which is the
-  central reliability claim, now on a real model rather than a script.
-- **Zero false completions** across every scored cell. The verifier
-  independently confirmed the two harness cells. (This is also why t05's
-  catch number is a *fault-injection* result, not a real-model one — see
-  the t05 note above and `docs/limitations.md`.)
+This is a **single-trial capability check, not a powered A/B** or a general
+reliability rate. The real model performed t05's draft task normally; the
+scripted provider's planted false completion remains a separate mechanism test.
 
-What it does **not** show: a full 12-cell sweep. The free tier can't sustain
-it. Two things the run surfaced and the harness now handles:
+The earlier
+[`20261225T154600Z_groq.json`](benchmarks/results/20261225T154600Z_groq.json)
+is retained as historical evidence: five scored cells, seven provider-error
+drops, reconstructed from persisted executions after its raw output was
+deleted. The new canonical artifact above is direct runner output. This
+paced sweep completed on the existing key without changing the model,
+prompts, task definitions, or retry policy. See
+[`benchmarks/README.md`](benchmarks/README.md) for the exact command and
+assertion coverage.
 
-1. **The default model 404'd.** `llama-3.3-70b-versatile` is gone from Groq's
-   catalog; the client lists models at startup so you see this immediately.
-2. **A rate-limit 429 used to be fatal**, even when its own body said "try
-   again in 3.9s." The provider client now does bounded retries honoring
-   `retry-after`, and trials that still die on provider infra are dropped
-   from the denominator and flagged — never scored as a task the agent
-   failed. That infra-vs-task line is visible in the `n` column above:
-   5 cells scored, 7 infra-dropped.
-
+The initial run exposed an unavailable configured model and unretried 429s.
+The provider client now retries 429s with bounded waits honoring `retry-after`.
+Check model availability before a run; the runner does not validate the
+provider's model list at startup.
 
 ## Quick start
 
@@ -204,8 +208,8 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner --trials 5
 # Against a real model (Groq). A free key is rate-limited (~7k tokens/min),
 # and one trial of a drafting task spends ~7k, so pace the trials or you'll
 # 429 partway through. Pick a model your key can see (gpt-oss-120b 404s on
-# some accounts — the client lists models at startup):
-PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner --trials 1 --pace-seconds 50
+# some accounts — check your provider's model list first):
+PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner --trials 1 --pace-seconds 65
 ```
 
 Then open the dashboard and watch the executions populate. Every row is a
@@ -236,7 +240,7 @@ See [`docs/limitations.md`](docs/limitations.md). Short list:
 
 - Mocks only. Real-world sites are a different reliability problem (ads,
   cookie banners, canvas / shadow DOM, auth).
-- MCP server surface is stubbed, not implemented.
+- No MCP server is implemented.
 - No vision-first fallback when DOM is unusable.
 - Verifier uses a model fallback — that's model-quality-dependent and
   explicitly labeled.

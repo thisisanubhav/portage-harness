@@ -34,7 +34,7 @@ Be honest about what it is and isn't:
 
 > "This proves the verifier catches a false completion. It does NOT
 > claim real models lie this often — in my real-model run the model
-> produced zero false completions on these tasks. t05 tests the
+> had no false completions detected by its declared checks. t05 tests the
 > mechanism, the way a crash test needs a wall you drive into on purpose."
 
 ## 0:25 — Run the clean cross-app demo (20s)

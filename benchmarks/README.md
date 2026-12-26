@@ -16,7 +16,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner \
 
 # 3) Real LLM run (Groq free tier; set GROQ_API_KEY in .env first)
 PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner \
-    --mock http://127.0.0.1:8081 --trials 3
+    --mock http://127.0.0.1:8081 --trials 1 --pace-seconds 65
 ```
 
 Results land in `benchmarks/results/<timestamp>_<provider>.json`.
@@ -37,9 +37,9 @@ Results land in `benchmarks/results/<timestamp>_<provider>.json`.
 | `done` | Runtime reported success (the agent's own "I'm done" claim). |
 | `oracle` | `/__state` says the mutation actually happened. Ground truth. |
 | `verif` | The harness's independent deterministic verifier passed. `—` = never ran. |
-| `confirm` | `done AND oracle`. **The honest success rate.** This is the number to quote. |
+| `confirm` | `done AND oracle`. Evidence of success against declared oracle assertions; t02 has none. |
 | `false` | `done AND NOT oracle`. Claimed success it didn't earn. |
-| `caught` | `verifier RAN AND said no AND oracle agreed`. `—` = never ran. |
+| `caught` | `done AND verifier RAN AND said no AND oracle agreed`. `—` = never ran. |
 
 ### Why `caught` gates on "the verifier ran"
 
@@ -58,9 +58,10 @@ not a failure. See `docs/design.md`.
 
 (From the committed scripted run at `results/*_scripted.json`:)
 
-- On the four "real work" tasks (t01–t04), baseline and harness both
-  reach 100% oracle-confirmed success. Harness also hits 100% verif —
-  independently backing up the done claim before anyone else has to.
+- On mutation tasks t01, t03, t04 and t06, baseline and harness both report
+  done and pass the declared oracle assertions. The harness also passes its
+  deterministic checks. t02 has no oracle; its harness cell passes URL and
+  heading checks, while baseline has no independent completion check.
 - t05 is a **fault-injection** test, not a real-model finding. A scripted
   driver deliberately claims `done` on step 1 without acting — a planted
   liar, the same category of controlled fault as `/__chaos` selector
@@ -69,8 +70,8 @@ not a failure. See `docs/design.md`.
   measurable payoff of the independent verifier against a known fault.
 
 What t05 does **not** show: that real models lie this often. In the
-committed real-model run (`*_groq.json`) the model produced zero false
-completions across all six tasks — so the verifier had nothing to catch.
+fresh real-model run the declared checks detected no false completions
+across twelve scored cells. CRM has no oracle, as detailed below.
 t05 proves the catch mechanism works; it is a crash-test wall, driven
 into on purpose. A task that provokes genuine over-claiming under a real
 model is on the roadmap.
@@ -97,21 +98,53 @@ mid-run under a real LLM. That's on the roadmap and is not claimed here.
 
 ## Real-model capability run (Groq)
 
-Alongside the scripted canonical there's a real-model run against Groq
-(`qwen/qwen3.8-27b`) in `results/*_groq.json`. It is a **capability check**
-(n=1 per cell), not a powered A/B.
+The canonical real-model artifact is
+[`20261226T125233Z_groq.json`](results/20261226T125233Z_groq.json), direct
+runner output from source commit `9c8c78e` against Groq (`qwen/qwen3.8-27b`).
+All 12 task/mode cells were attempted once: **12 done claims, 10/10 mutation
+cells passing their declared oracle assertions, 6/6 harness cells passing
+verification, zero provider-error drops**. All 42 resolved targets used
+`role+name`; none used CSS. This is a single-trial capability check, not a
+powered comparison or a general reliability rate.
 
-On a free Groq key (7k tokens/min) the budget ran out partway, so 5 of 12
-cells completed: **t01 and t02 in both modes, t03 baseline — all `done`,
-all oracle-confirmed, every resolved target at the `role+name` tier, zero
-false completions.** The other 7 cells hit the rate limit and are recorded
-as `provider_error` → dropped from the denominator and flagged, not counted
-as task failures (this is what the `infra` drop and the `n` column are for).
+The sweep used isolated mocks and SQLite, with this exact command after
+starting `uv run uvicorn apps.mocks.main:app --host 127.0.0.1 --port 18081`:
 
-The run also forced two real fixes: the stale default model (`llama-3.3-70b`,
-now gone from Groq) is caught at startup, and a 429 is no longer fatal — the
-client retries honoring `retry-after`. A full 12/12 sweep needs a paid tier
-or a smaller page snapshot; the capability claim holds on the cells that ran.
+```bash
+PORTAGE_DB_URL=sqlite+aiosqlite:///./benchmark-rerun-20261226.db \
+PYTHONUNBUFFERED=1 uv run python -m benchmarks.runner \
+  --provider groq --mock http://127.0.0.1:18081 --trials 1 --pace-seconds 65
+```
+
+The existing key and configured model were checked through `/models` before
+the sweep. The runner does not do that automatically. Model, prompts, task
+definitions and retry policy were unchanged. Runtime limits were the
+runner's defaults: 40 steps, 200,000 tokens, 300 seconds per trial; environment
+budget settings are not passed through by this runner. The artifact contains
+all attempted cells; no failed cells were selectively rerun or merged. Its
+execution metrics were checked against the isolated SQLite records, and its
+aggregates recomputed from the raw trial rows. SQLite is local and ignored
+by git; verification and oracle outcomes are preserved in the raw JSON.
+
+The initial
+[`20261225T154600Z_groq.json`](results/20261225T154600Z_groq.json) remains
+historical: five scored cells, seven provider-error drops. It was reconstructed
+from persisted executions after the original raw output was deleted, as its
+`note` explains. The fresh canonical file replaces it as the primary evidence.
+Pacing allowed this sweep to complete on the existing key; request or daily
+limits may still interrupt future runs.
+
+### Assertion coverage
+
+The metrics score the declared checks, which cover only part of each task.
+t02 has no oracle assertions, so its `oracle_passed=True` is vacuous. Its
+harness cell verifies the detail URL and heading; its baseline has no
+independent completion check. `confirm` therefore is not an independently
+confirmed success rate for t02. t01 checks a saved draft of at least 20
+characters and no collateral drafts; t04–t06 check a saved nonempty draft.
+Draft quality and the requested ETA promise are not asserted. t03's oracle
+checks title and attendee, while its verifier checks attendee text; neither
+checks the event date or time. See `docs/limitations.md`.
 
 ## Tasks
 
