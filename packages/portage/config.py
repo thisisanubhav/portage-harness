@@ -79,11 +79,19 @@ class Settings(BaseSettings):
         """(base_url, api_key, model) for the vision locator. Defaults to the
         active provider's endpoint; vision_base_url / vision_api_key override it,
         so vision can run on a multimodal endpoint (e.g. Gemini) while the agent
-        loop stays on a text provider."""
+        loop stays on a text provider.
+
+        A DISTINCT vision_base_url never inherits the active provider's key: that
+        would POST one vendor's secret to another vendor's endpoint. With a
+        separate endpoint you must supply its own key (blank → no key sent, and
+        auth fails loudly rather than leaking a credential)."""
         base, key, _ = self.provider_config()
         if self.portage_vision_base_url:
+            # Separate endpoint: use only its own key, never the active one.
             base = self.portage_vision_base_url
-        if self.portage_vision_api_key:
+            key = self.portage_vision_api_key
+        elif self.portage_vision_api_key:
+            # Same endpoint as the active provider; an explicit key may override.
             key = self.portage_vision_api_key
         return base, key, self.portage_vision_model
 

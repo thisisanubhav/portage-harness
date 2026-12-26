@@ -173,14 +173,15 @@ class BrowserExecutor:
         return await self.page.evaluate(_ELEMENT_AT_JS, [nx, ny, w, h])
 
     async def click_at(self, nx: float, ny: float) -> ActionResult:
-        """Click a normalized ([0,1]) point, mapped to viewport pixels. Records the
-        `vision` tier so the dashboard shows when the semantic path was bypassed."""
+        """Click a normalized ([0,1]) point, mapped to viewport pixels. Does NOT
+        record the `vision` tier here — a coordinate click always 'succeeds'
+        mechanically, so the recovery engine counts the tier only after its
+        effect check confirms the click actually did something."""
         t0 = time.monotonic()
         w, h = self.viewport
         x, y = int(nx * w), int(ny * h)
         try:
             await self.page.mouse.click(x, y)
-            self._record_tier("vision")
             return self._ok("click", tier="vision", duration_ms=self._ms(t0))
         except Exception as e:
             return self._err("click", f"click_at: {type(e).__name__}: {e}", self._ms(t0))

@@ -286,7 +286,7 @@ async def test_vision_click_with_no_effect_is_a_failure() -> None:
         locator=ScriptedVisionLocator({"Open menu": (0.5, 0.5)}))
     fail = ActionResult(ok=False, kind="click", error="no element", resolution_failed=True)
     out = await engine._maybe_vision(_benign_click(), 0, fail)
-    assert ex.clicked and not out.ok and "no visible effect" in out.error
+    assert ex.clicked and not out.ok and "no visible page change" in out.error
 
 
 @pytest.mark.asyncio
@@ -403,7 +403,8 @@ def test_confidence_word_parses_without_crashing() -> None:
 def test_build_vision_locator_off_returns_none() -> None:
     from portage.config import Settings
     from portage.vision import build_vision_locator
-    assert build_vision_locator(Settings(portage_vision_enabled=False)) is None
+    # _env_file=None so a developer's .env can't flip these settings.
+    assert build_vision_locator(Settings(_env_file=None, portage_vision_enabled=False)) is None
 
 
 def test_build_vision_locator_enabled_without_model_raises() -> None:
@@ -412,4 +413,15 @@ def test_build_vision_locator_enabled_without_model_raises() -> None:
     from portage.config import Settings
     from portage.vision import build_vision_locator
     with _pytest.raises(RuntimeError, match="PORTAGE_VISION_MODEL"):
-        build_vision_locator(Settings(portage_vision_enabled=True, portage_vision_model=""))
+        build_vision_locator(Settings(
+            _env_file=None, portage_vision_enabled=True, portage_vision_model=""))
+
+
+def test_vision_config_never_leaks_active_key_to_a_separate_endpoint() -> None:
+    from portage.config import Settings
+    s = Settings(
+        _env_file=None, portage_provider="groq", groq_api_key="GROQ_SECRET",
+        portage_vision_base_url="https://vision.example/v1", portage_vision_api_key="")
+    base, key, _ = s.vision_config()
+    assert base == "https://vision.example/v1"
+    assert key == ""  # the active provider's key is NOT sent to another endpoint

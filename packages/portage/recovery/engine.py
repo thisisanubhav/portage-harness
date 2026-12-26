@@ -343,7 +343,11 @@ class RecoveryEngine:
                     step_index, "vision", "clicked located point but the page did not change"))
                 return ActionResult(
                     ok=False, kind=action.kind, tier="vision",
-                    error="vision: click had no visible effect", url=self.executor.page.url)
+                    error="vision: click was issued but produced no visible page change",
+                    url=self.executor.page.url)
+            # Count the vision tier only now that the click is confirmed to have
+            # had an effect, so the dashboard never shows a no-op as a vision win.
+            self.executor._record_tier("vision")
             self.events.append(RecoveryEvent(
                 step_index, "vision",
                 f"located {located.label!r} by vision and clicked ({located.detail})",
