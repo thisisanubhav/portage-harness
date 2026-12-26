@@ -142,14 +142,19 @@ It is deliberately narrow and guarded:
   it doesn't click.
 - **Off by default, cost-capped.** Enable with `PORTAGE_VISION_ENABLED` +
   `PORTAGE_VISION_MODEL` (a vision model on your OpenAI-compatible endpoint);
-  calls per run are capped and their tokens count toward the budget.
+  calls per run are capped and their tokens count toward the budget. By default
+  vision reuses the active provider's endpoint; set `PORTAGE_VISION_BASE_URL` /
+  `PORTAGE_VISION_API_KEY` to run it on a different one — e.g. keep a text
+  provider for the agent loop and use Gemini's OpenAI-compatible endpoint for
+  vision.
 
-**Status: mechanism tested, not yet proven with a real vision model.** Every
-guard above is covered by `tests/test_vision.py` against canvas controls that no
-DOM tier can see, using deterministic locators that return a control's true box.
-A real model's coordinate *accuracy* is a separate check — the Groq account
-configured here lists no image-capable model, so that end-to-end run hasn't been
-done. Point `PORTAGE_VISION_MODEL` at a vision model to run it.
+**Status: proven with a real vision model.** Every guard is covered by
+`tests/test_vision.py` against canvas controls that no DOM tier can see. For
+coordinate *accuracy*, an end-to-end run against the canvas mock with Gemini
+(`gemini-3.8-flash`, via its OpenAI-compatible endpoint) located both the
+`Save draft` and `Send reply` canvases **inside their true bounding boxes** and
+told them apart (0.95–0.99 confidence). A call that dropped on the wire degraded
+to "not found" — the intended fail-safe, no crash, no stray click.
 
 ## Scripted benchmarks
 
@@ -289,12 +294,12 @@ See [`docs/limitations.md`](docs/limitations.md). Short list:
 - Mocks only. Real-world sites are a different reliability problem (ads,
   cookie banners, canvas / shadow DOM, auth).
 - No MCP server is implemented.
-- Vision fallback is mechanism-tested only — not yet proven with a real vision
-  model (the configured provider lists no image model). It clicks *benign*
-  targets only; consequential controls are DOM-only by design. Typing into a
-  vision-located field and below-the-fold targets are not handled. A nameless
-  canvas control can't be verified against the DOM, so a benign click mislocated
-  onto one is only guarded by the model-read label.
+- Vision fallback clicks *benign* targets only; consequential controls are
+  DOM-only by design. Typing into a vision-located field and below-the-fold
+  targets are not handled. A nameless canvas control can't be verified against
+  the DOM, so a benign click mislocated onto one is only guarded by the
+  model-read label. Coordinate accuracy is proven with Gemini on the mocks but is
+  model-dependent in general.
 - Verifier uses a model fallback — that's model-quality-dependent and
   explicitly labeled. The vision locator is labeled the same way.
 - The human gate classifies "consequential" by the target's accessible

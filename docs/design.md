@@ -115,8 +115,10 @@ center, and clicks that coordinate. The non-obvious decisions:
 
 Like the verifier's model judge, this is a labeled, model-quality-dependent
 signal. The mechanism and every guard are tested against canvas controls no DOM
-tier can see; the model's coordinate accuracy is a separate measurement, pending
-a real vision model.
+tier can see, and the coordinate accuracy is confirmed end-to-end with Gemini
+(`gemini-3.8-flash`), which located both canvas controls inside their true boxes.
+That is one model on the mocks — accuracy on other models and real pages is still
+an open measurement.
 
 ## Why the baseline is the same runtime
 

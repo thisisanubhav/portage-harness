@@ -37,13 +37,19 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
 
-    # Vision fallback (off by default). When enabled, set a vision-capable model
-    # id served by the SAME OpenAI-compatible endpoint as the active provider
-    # (e.g. a Groq vision model). Never guess an id — check the provider's model
-    # list. The locator degrades to not-found on any error, so a wrong id is loud
-    # but not fatal.
+    # Vision fallback (off by default). Needs a vision-capable model on an
+    # OpenAI-compatible endpoint. By default it reuses the ACTIVE provider's
+    # endpoint (base_url + key) and only the model id differs — fine when that
+    # provider is multimodal. To use a DIFFERENT endpoint for vision only (e.g.
+    # keep a text provider like Groq for the agent loop and use Gemini's
+    # OpenAI-compatible endpoint for vision), set vision_base_url / vision_api_key.
+    # The locator degrades to not-found on any error, so a wrong id is loud but
+    # not fatal.
     portage_vision_enabled: bool = False
     portage_vision_model: str = ""
+    portage_vision_base_url: str = ""   # blank = reuse the active provider's
+    portage_vision_api_key: str = ""    # blank = reuse the active provider's
+    portage_vision_timeout_s: float = 120.0  # vision models can be slow
 
     # Runtime
     portage_db_url: str = "sqlite+aiosqlite:///./portage.db"
@@ -68,6 +74,18 @@ class Settings(BaseSettings):
                 return self.openai_base_url, self.openai_api_key, self.openai_model
             case "scripted":
                 return "scripted://", "", "scripted"
+
+    def vision_config(self) -> tuple[str, str, str]:
+        """(base_url, api_key, model) for the vision locator. Defaults to the
+        active provider's endpoint; vision_base_url / vision_api_key override it,
+        so vision can run on a multimodal endpoint (e.g. Gemini) while the agent
+        loop stays on a text provider."""
+        base, key, _ = self.provider_config()
+        if self.portage_vision_base_url:
+            base = self.portage_vision_base_url
+        if self.portage_vision_api_key:
+            key = self.portage_vision_api_key
+        return base, key, self.portage_vision_model
 
 
 settings = Settings()

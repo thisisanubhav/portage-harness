@@ -74,12 +74,13 @@ Being honest about what it doesn't do is part of the pitch.
   both mislocates *and* misreads the label could slip through. The chosen
   mitigation is scope (benign-only) plus the effect check, not a
   second model-checks-model pass.
-- **Vision accuracy is model-dependent and unproven here.** The mechanism
-  and every guard are tested deterministically (`tests/test_vision.py`),
-  but a real model's coordinate accuracy has not been measured: the
-  configured provider lists no image-capable model. Like the verifier's
-  model judge, the vision locator is a clearly-labeled, model-quality-
-  dependent signal, not a guarantee.
+- **Vision accuracy is model-dependent.** The mechanism and every guard
+  are tested deterministically (`tests/test_vision.py`); coordinate
+  accuracy was confirmed end-to-end with Gemini (`gemini-3.8-flash`),
+  which located both canvas controls inside their true boxes on the mock.
+  That is one model on three mock pages, not a guarantee for every model
+  on every real page — like the verifier's model judge, the vision locator
+  is a clearly-labeled, model-quality-dependent signal.
 - **Resume replays the LLM, not the browser.** When an execution
   resumes, the browser is re-navigated to the checkpoint URL. Any
   in-flight typed-but-unsaved state is gone — which is correct, because

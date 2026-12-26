@@ -39,18 +39,26 @@ def build_vision_locator(s: Settings | None = None) -> VisionLocator | None:
     if not cfg.portage_vision_model:
         raise RuntimeError(
             "PORTAGE_VISION_ENABLED is set but PORTAGE_VISION_MODEL is empty. "
-            "Set it to a vision-capable model id on your provider, or disable vision."
+            "Set it to a vision-capable model id, or disable vision."
         )
-    if cfg.portage_provider == "scripted":
-        raise RuntimeError("Vision fallback needs a real provider, not the scripted one.")
+
+    base_url, api_key, model = cfg.vision_config()
+    if not base_url or base_url.startswith("scripted"):
+        raise RuntimeError(
+            "Vision fallback needs a real endpoint. Either select a non-scripted "
+            "provider, or set PORTAGE_VISION_BASE_URL (and PORTAGE_VISION_API_KEY) "
+            "to a multimodal OpenAI-compatible endpoint such as Gemini's."
+        )
 
     from portage.providers import OpenAICompatibleProvider
 
-    base_url, api_key, _ = cfg.provider_config()
     provider = OpenAICompatibleProvider(
         name=f"{cfg.portage_provider}-vision",
         base_url=base_url,
         api_key=api_key,
-        model=cfg.portage_vision_model,
+        model=model,
+        # Vision models are often slower (thinking-style) than text ones; the
+        # default 60s HTTP timeout can drop a legitimate call mid-generation.
+        timeout_s=cfg.portage_vision_timeout_s,
     )
     return ModelVisionLocator(provider)

@@ -142,7 +142,11 @@ class OpenAICompatibleProvider:
                     transport_err: ProviderError | None = None
                 except httpx.HTTPError as e:
                     r = None
-                    transport_err = ProviderError(self.name, None, f"transport: {e}")
+                    # Include the exception TYPE: many httpx errors (e.g.
+                    # ReadTimeout, RemoteProtocolError) stringify to "", which
+                    # otherwise leaves "transport: " with no clue what happened.
+                    transport_err = ProviderError(
+                        self.name, None, f"transport: {type(e).__name__}: {e}")
 
             if transport_err is not None:
                 if await self._maybe_wait(attempt, None, slept_total) is False:
