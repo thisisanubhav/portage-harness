@@ -259,7 +259,11 @@ async def test_approval_snapshot_shows_the_full_field_value(reset_mock: str, sto
         )
 
     assert len(gate.requests) == 1
-    assert long_reply in gate.requests[0].snapshot  # full value, not truncated at 80
+    snap = gate.requests[0].snapshot
+    assert long_reply in snap  # full value, not truncated at 80
+    # Field values come FIRST, so the thing being approved is never the part cut.
+    assert snap.startswith("Field values")
+    assert snap.index(long_reply) < snap.index("url=")
 
 
 # ---- gate off: nothing changes for existing runs ----

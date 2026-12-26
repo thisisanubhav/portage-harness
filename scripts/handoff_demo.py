@@ -66,12 +66,14 @@ def _build_task(mock: str) -> Task:
     )
 
 
-def _script() -> list[str]:
+_DEFAULT_REPLY = "Hi Priya — we're on it. Expect an ETA update within 15 minutes."
+
+
+def _script(reply: str = _DEFAULT_REPLY) -> list[str]:
     return [
         json.dumps({"kind": "click", "target": {"role": "link", "name": "Shipments stuck"}}),
         json.dumps({"kind": "type", "target": {"role": "textbox", "name": "Draft reply"},
-                    "text": "Hi Priya — we're on it. Expect an ETA update within 15 minutes.",
-                    "clear": True}),
+                    "text": reply, "clear": True}),
         json.dumps({"kind": "click", "target": {"role": "button", "name": "Send reply"}}),
         json.dumps({"kind": "done", "summary": "Reply sent after approval."}),
     ]
@@ -82,6 +84,7 @@ async def main() -> None:
     parser.add_argument("--mock", default=settings.portage_mock_url)
     parser.add_argument("--db", default=settings.portage_db_url)
     parser.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for you")
+    parser.add_argument("--reply", default=_DEFAULT_REPLY, help="draft reply text to compose")
     args = parser.parse_args()
 
     _post(f"{args.mock}/__reset")
@@ -98,7 +101,7 @@ async def main() -> None:
         async with BrowserExecutor(headless=settings.portage_headless) as ex:
             recovery = RecoveryEngine(ex, RecoveryConfig(max_retries_per_step=1))
             runtime = AgentRuntime(
-                provider=ScriptedProvider(_script(), model="scripted-demo"),
+                provider=ScriptedProvider(_script(args.reply), model="scripted-demo"),
                 executor=ex,
                 config=RuntimeConfig(max_steps=15, max_seconds=60),
                 store=store,

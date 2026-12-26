@@ -238,11 +238,18 @@ class AgentRuntime:
             assert self.gate is not None
             # The compact snapshot truncates field values to 80 chars, which could
             # hide the tail of a message the human is approving. Capture the full,
-            # non-password field values from the live page and show them in full.
-            snapshot = last_obs.snapshot[:8000]
+            # non-password field values and put them FIRST, so the thing the human
+            # is actually approving is never the part that gets cut by the cap.
+            max_len = 8000
             fields = await self._full_field_values()
+            parts = []
             if fields:
-                snapshot += "\n\nField values (full, non-secret):\n" + fields
+                parts.append("Field values (full, non-secret):\n" + fields)
+            parts.append(last_obs.snapshot)
+            snapshot = "\n\n".join(parts)
+            marker = "\n…[snapshot truncated]"
+            if len(snapshot) > max_len:
+                snapshot = snapshot[: max_len - len(marker)] + marker
             req = ApprovalRequest(
                 execution_id=exec_id,
                 step_index=step_index,
@@ -251,7 +258,7 @@ class AgentRuntime:
                 target_label=_target_label(action) or action.kind,
                 reason="consequential action requires approval",
                 url=last_obs.url,
-                snapshot=snapshot[:8000],
+                snapshot=snapshot,
             )
             t_wait = time.monotonic()
             try:

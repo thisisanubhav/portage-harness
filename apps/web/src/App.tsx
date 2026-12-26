@@ -410,8 +410,8 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
       </div>
       {approval.snapshot && (
         <details className="text-[11px] text-neutral-400">
-          <summary className="cursor-pointer text-neutral-500">Page the agent would act on</summary>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-neutral-400">{approval.snapshot.slice(0, 1500)}</pre>
+          <summary className="cursor-pointer text-neutral-500">Page the agent would act on (full field values first)</summary>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-neutral-400">{approval.snapshot}</pre>
         </details>
       )}
       <div className="flex items-center gap-2 flex-wrap">
