@@ -386,6 +386,33 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
   )
 }
 
+// The exact content being approved (field values) is shown expanded, always
+// visible; the longer page-element list sits behind an expander. Must match the
+// delimiter in runtime.py.
+const PAGE_ELEMENTS_DELIM = '===PAGE ELEMENTS==='
+
+function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
+  const i = snapshot.indexOf(PAGE_ELEMENTS_DELIM)
+  const fields = (i >= 0 ? snapshot.slice(0, i) : snapshot).trim()
+  const elements = i >= 0 ? snapshot.slice(i + PAGE_ELEMENTS_DELIM.length).trim() : ''
+  return (
+    <div className="space-y-1">
+      {fields && (
+        <div className="text-[11px]">
+          <div className="text-neutral-500 mb-1">Content the agent will submit</div>
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-violet-100">{fields}</pre>
+        </div>
+      )}
+      {elements && (
+        <details className="text-[11px] text-neutral-400">
+          <summary className="cursor-pointer text-neutral-500">Page elements</summary>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-neutral-400">{elements}</pre>
+        </details>
+      )}
+    </div>
+  )
+}
+
 function ApprovalCard({ approval, deciding, onDecide, compact }: {
   approval: Approval
   deciding: number | null
@@ -408,12 +435,7 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
           {compact && <div className="text-neutral-500 mono text-[11px]">run {approval.execution_id} · step {approval.step_index}</div>}
         </div>
       </div>
-      {approval.snapshot && (
-        <details className="text-[11px] text-neutral-400">
-          <summary className="cursor-pointer text-neutral-500">Page the agent would act on (full field values first)</summary>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-neutral-400">{approval.snapshot}</pre>
-        </details>
-      )}
+      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} />}
       <div className="flex items-center gap-2 flex-wrap">
         <input
           value={note}
