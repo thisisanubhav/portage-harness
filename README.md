@@ -15,13 +15,10 @@ saved drafts and the recovery log.
 ## What this is
 
 Portage is a Python + Playwright harness with a React dashboard. It takes an
-instruction, drives a browser to completion, **proves** the completion
-against the real DOM, and persists every step so a crashed run can resume
-from the last good checkpoint.
-
-The architecture is 9 small, boring components. The LLM only does reasoning.
-Everything else — state, retries, budgets, permissions, verification — is
-deterministic code you can read.
+instruction, drives a browser to completion, **proves** the completion against
+the real DOM, and persists every step so a crashed run can resume from the last
+good checkpoint. The LLM only does reasoning; everything else — state, retries,
+budgets, permissions, verification — is deterministic code you can read.
 
 ```
 ┌──────────────┐     ┌─────────────┐     ┌──────────────┐
@@ -38,19 +35,19 @@ deterministic code you can read.
    +check  model  loop+   consq  tokens  Ollama  3s poll
 ```
 
-See [`docs/architecture.md`](docs/architecture.md) for the Mermaid version
-and [`docs/design.md`](docs/design.md) for the trade-offs.
+See [`docs/architecture.md`](docs/architecture.md) for the Mermaid version and
+[`docs/design.md`](docs/design.md) for the trade-offs.
 
 ## Convictions
 
 1. **The harness owns reliability, the LLM owns reasoning.** State, retries,
    checkpoints, budgets, permissions live in code, not in a prompt.
 2. **Verification is deterministic by default.** Each task declares DOM/URL
-   assertions. Model-based verification is a weaker, clearly-labeled
-   fallback. Confidence is `high` only when both agree.
-3. **Baselines are honest.** The A/B runs the same agent, same prompts,
-   same model, with recovery + verifier flags toggled. No rigged
-   comparisons. The oracle (`/__state`) is forbidden from the verifier.
+   assertions. Model-based verification is a weaker, clearly-labeled fallback.
+   Confidence is `high` only when both agree.
+3. **Baselines are honest.** The A/B runs the same agent, same prompts, same
+   model, with recovery + verifier flags toggled. No rigged comparisons. The
+   oracle (`/__state`) is forbidden from the verifier.
 
 ## The headline reliability claims, proven by tests
 
@@ -71,31 +68,28 @@ Not marketing. Each one has a corresponding test under `tests/`.
 **127 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
-redo work. The harness restores the checkpoint and puts the prior actions in
-context marked "already happened — do not repeat them." Whether a given model
-heeds that is a model property, not a harness guarantee. The test asserts the
-mechanism, not the model.
+redo work. The harness restores the checkpoint and marks prior actions
+"already happened — do not repeat them." Whether a given model heeds that is a
+model property, not a harness guarantee. The test asserts the mechanism, not
+the model.
 
 ## Human-in-the-loop: step in before it sends
 
-The harness owns reliability; a human owns the irreversible call. When the
-agent is about to take a **consequential** action (send, submit, pay, delete,
-post), it pauses, holds the live browser page, and writes an approval request
-to the same SQLite the dashboard reads. The dashboard shows a "waiting for you"
-banner with the action, the target, and a snapshot of the page the agent would
-act on. You **approve** it, or **reject with guidance**:
+When the agent is about to take a **consequential** action (send, submit, pay,
+delete, post), it pauses, holds the live browser page, and writes an approval
+request to the SQLite the dashboard reads. The dashboard shows a "waiting for
+you" banner with the action, the target, and a snapshot of the page:
 
 - **Approve** → the held page resumes and the action runs **once** (an approved
   write is never retried — one approval, one attempt).
-- **Reject** → the action never reaches the site, and your note is returned to
-  the agent as context for its next step.
+- **Reject** → the action never reaches the site; your note returns to the
+  agent as context for its next step.
 - **No answer** → on timeout the run ends *interrupted* with no side effect; it
   is never silently approved.
 
-The agent holds the page open the whole time rather than checkpoint-and-resume,
-so text it has already typed is still there when you approve. The wait does not
-count against the run's time budget. This is review of a consequential step —
-approve or reject with guidance — not taking over the browser.
+The page is held open the whole time rather than checkpointed, so text already
+typed survives, and the wait does not count against the time budget. This is
+review of one consequential step — not taking over the browser.
 
 See it live (deterministic, no model or API key needed):
 
@@ -110,52 +104,46 @@ uv run python scripts/handoff_demo.py     # drafts a reply, then pauses to SEND
 The semantic resolver wins on real accessibility markup. When it can't — a
 control drawn on a `<canvas>`, an icon with no accessible name — the harness
 falls back to **locating the target in a screenshot and clicking by
-coordinate**, instead of giving up. The winning path is recorded as the
-`vision` tier, so the dashboard shows exactly when the semantic path was
-bypassed.
+coordinate** instead of giving up. The winning path is recorded as the `vision`
+tier, so the dashboard shows exactly when the semantic path was bypassed.
 
 It is deliberately narrow and guarded:
 
 - **Benign clicks only — consequential actions are DOM-only.** A pixel click on
-  a control with no DOM name has no trustworthy ground truth that it is the right
-  control. Rather than build a model-checks-model approval flow, a consequential
-  action (Send, Pay, Delete…) is never performed by vision: if the DOM can't
-  resolve it, it fails honestly. Vision recovers the *benign* clicks DOM
-  resolution missed.
-- **DOM first, always.** Vision runs only after DOM resolution *fails* (not on a
-  timeout — the click may already have landed), only for a `Click`, and only for
-  a named (not css-only) target.
+  a nameless control has no trustworthy ground truth that it is the right one.
+  Rather than build a model-checks-model flow, a consequential action (Send,
+  Pay, Delete…) is never performed by vision: if the DOM can't resolve it, it
+  fails honestly.
+- **DOM first, always.** Vision runs only after DOM resolution *fails* (not on
+  a timeout — the click may already have landed), only for a `Click`, and only
+  for a named (not css-only) target.
 - **The model only proposes a location.** It returns a normalized point and the
-  label it read; it never decides whether an action runs. If it reads the control
-  it found as consequential, vision refuses — so a benign request can't be
-  steered onto a Send.
-- **Located points are checked against the real page.** The point must be in the
-  viewport and its label must match the request. If a *named* DOM control sits
-  under the point, `elementFromPoint` confirms its real name matches and is not
-  consequential, so a mislabeled locate that lands on the wrong control is
-  refused. (A nameless canvas control yields no name to check — there the
-  model-read-label refusal is the only guard, a documented limit.)
+  label it read; it never decides whether an action runs. If it reads the
+  control as consequential, vision refuses — a benign request can't be steered
+  onto a Send.
+- **Located points are checked against the real page.** The point must be in
+  the viewport and its label must match the request. If a *named* DOM control
+  sits under the point, `elementFromPoint` confirms its real name matches and
+  is not consequential. (A nameless canvas control yields no name to check —
+  there the model-read label is the only guard, a documented limit.)
 - **A pixel click must actually do something.** A coordinate click always
   "succeeds" mechanically, so the harness polls for a page change (URL or full
   visible body text) for a few seconds — a click that changes nothing is a
-  failure, visible to loop detection. If the page can't be read before the click,
-  it doesn't click.
+  failure, visible to loop detection. If the page can't be read first, it
+  doesn't click.
 - **Off by default, cost-capped.** Enable with `PORTAGE_VISION_ENABLED` +
-  `PORTAGE_VISION_MODEL` (a vision model on your OpenAI-compatible endpoint);
-  calls per run are capped and their tokens count toward the budget. By default
-  vision reuses the active provider's endpoint; set `PORTAGE_VISION_BASE_URL` /
-  `PORTAGE_VISION_API_KEY` to run it on a different one — e.g. keep a text
-  provider for the agent loop and use Gemini's OpenAI-compatible endpoint for
-  vision.
+  `PORTAGE_VISION_MODEL`; calls per run are capped and their tokens count
+  toward the budget. Vision reuses the active provider's endpoint by default;
+  set `PORTAGE_VISION_BASE_URL` / `PORTAGE_VISION_API_KEY` to run it elsewhere
+  — e.g. a text provider for the agent loop and Gemini for vision.
 
 **Status: proven end to end with a real vision model.** Every guard is covered
-by `tests/test_vision.py` against canvas controls that no DOM tier can see. The
-full path — model drives the loop, DOM resolution misses, the vision model
-locates the control, the click lands, the oracle confirms the mutation — runs
-as a benchmark A/B. `t10_draft_on_canvas` draws the `Save draft` / `Send reply`
-controls on `<canvas>` elements with no role, name or text, so only vision can
-click Save. Same Groq loop (`qwen/qwen3.8-27b`) + Gemini vision
-(`gemini-3.8-flash`), vision toggled:
+by `tests/test_vision.py`. The full path — model drives the loop, DOM misses,
+the vision model locates the control, the click lands, the oracle confirms the
+mutation — runs as a benchmark A/B: `t10_draft_on_canvas` draws the
+`Save draft` / `Send reply` controls on `<canvas>` elements with no role, name
+or text, so only vision can click Save. Same Groq loop (`qwen/qwen3.8-27b`) +
+Gemini vision (`gemini-3.8-flash`), vision toggled:
 
 | | Vision **on** | Vision **off** |
 | --- | --- | --- |
@@ -165,19 +153,17 @@ click Save. Same Groq loop (`qwen/qwen3.8-27b`) + Gemini vision
 | Accidental send | none | none |
 
 The gap is exactly the vision tier, and the benign-only design held — the
-consequential `Send reply` canvas was never clicked in either arm. Earlier, a
-standalone coordinate check located both canvases **inside their true bounding
-boxes** and told them apart (0.95–0.99 confidence). A call that dropped on the
-wire degraded to "not found" — the intended fail-safe, no crash, no stray
-click. Reproduce with `--tasks t10_draft_on_canvas` (it is opt-in, outside the
-default sweep: a scripted run forces `locator=None`).
+consequential `Send reply` canvas was never clicked in either arm. A call that
+dropped on the wire degraded to "not found" — the intended fail-safe, no crash,
+no stray click. Reproduce with `--tasks t10_draft_on_canvas` (opt-in, outside
+the default sweep: a scripted run forces `locator=None`).
 
 ## Scripted benchmarks
 
-[All 70 trials](benchmarks/results/20261226T144036Z_scripted.json) ran
-against local Playwright mocks. Each task used the same script in both modes.
-The table counts runs where the agent reported done and the independent
-benchmark checks passed. The last column counts passing browser verifications.
+[All 70 trials](benchmarks/results/20261226T144036Z_scripted.json) ran against
+local Playwright mocks, same script in both modes. The table counts runs where
+the agent reported done and the independent benchmark checks passed; the last
+column counts passing browser verifications.
 
 | Task | Baseline | Harness | Harness verifier |
 | --- | --- | --- | --- |
@@ -189,69 +175,19 @@ benchmark checks passed. The last column counts passing browser verifications.
 | t06 selector drift | 5/5 | 5/5 | 5/5 |
 | t07 one HTTP 503 | 0/5 | 5/5 | 5/5 |
 
-- **t05 tests detection.** The script declares success without typing.
-  The harness flags the empty draft in all five trials. Baseline skips verification.
-- **t06 tests selector drift.** A changed CSS ID leaves the accessible
-  button name intact. The CSS-only control fails in `tests/test_executor.py`.
-- **t07 tests recovery.** Each trial rejects the first ticket GET. The
-  baseline script continues on the error page. The harness waits 100 ms,
-  retries the GET and saves the draft. No write needs replaying. This
-  controlled comparison measures one retryable fault with a fixed script.
+- **t05 tests detection.** The script declares success without typing. The
+  harness flags the empty draft in all five trials; baseline skips verification.
+- **t06 tests selector drift.** A changed CSS ID leaves the accessible button
+  name intact. The CSS-only control fails in `tests/test_executor.py`.
+- **t07 tests recovery.** Each trial rejects the first ticket GET. The baseline
+  continues on the error page; the harness waits 100 ms, retries, and saves. No
+  write needs replaying.
 
-The CRM oracle compares the final URL and the last customer served. Calendar
-checks require the exact date, time, title and attendee together. Shipment
-drafts must include a recognizable 15-minute commitment. See the
-[scoring details](benchmarks/README.md) for coverage and limitations.
-
-### Earlier real-model capability run
-
-This six-task run predates t07 and the stronger checks. Its results describe
-the original assertions only.
-
-The original runner output against Groq (`qwen/qwen3.8-27b`) is at
-[`20261226T125233Z_groq.json`](benchmarks/results/20261226T125233Z_groq.json).
-All **12 task/mode cells reported done**, all **10 mutation-task cells
-passed their declared saved-state oracle assertions**, and all **6 harness
-cells passed their deterministic verifier checks**. There were **zero
-provider-error drops**. All **42 resolved targets used `role+name`**, with
-zero CSS fallbacks, including the popup and selector-drift tasks.
-
-One trial per task/mode, with 65 seconds between trials:
-
-| Task | Baseline done | Harness done | Oracle (both modes) | Harness verifier |
-| --- | --- | --- | --- | --- |
-| t01 shipment draft | yes | yes | pass | pass |
-| t02 CRM lookup | yes | yes | no assertions | pass |
-| t03 calendar create | yes | yes | pass | pass |
-| t04 draft under popup | yes | yes | pass | pass |
-| t05 draft (real model) | yes | yes | pass | pass |
-| t06 draft under drift | yes | yes | pass | pass |
-
-Baseline never runs the verifier. CRM has no oracle assertions: its baseline
-completion is self-reported, and its harness cell checks the detail URL and
-heading. Draft checks establish saved text, not reply quality or the promised
-ETA. Calendar checks establish title and attendee presence, not the requested
-date/time. No false completions were detected by the declared checks; that
-is not proof that every instruction was fully satisfied.
-
-This is a **single-trial capability check, not a powered A/B** or a general
-reliability rate. The real model performed t05's draft task normally; the
-scripted provider's planted false completion remains a separate mechanism test.
-
-The earlier
-[`20261225T154600Z_groq.json`](benchmarks/results/20261225T154600Z_groq.json)
-is retained as historical evidence: five scored cells, seven provider-error
-drops, reconstructed from persisted executions after its raw output was
-deleted. The complete six-task artifact above is direct runner output. This
-paced sweep completed on the existing key without changing the model,
-prompts, task definitions, or retry policy. See
-[`benchmarks/README.md`](benchmarks/README.md) for the exact command and
-assertion coverage.
-
-The initial run exposed an unavailable configured model and unretried 429s.
-The provider client now retries 429s with bounded waits honoring `retry-after`.
-Check model availability before a run; the runner does not validate the
-provider's model list at startup.
+These fixed scripts are repeatability checks, not estimates of real-model
+failure frequency. For scoring coverage and limitations — and an earlier
+single-trial real-model capability run on Groq (`qwen/qwen3.8-27b`, all 12
+task/mode cells done, zero CSS fallbacks) — see
+[`benchmarks/README.md`](benchmarks/README.md).
 
 ## Quick start
 
@@ -279,10 +215,10 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner --trials 5
 PORTAGE_PROVIDER=groq uv run python -m benchmarks.runner --trials 1 --pace-seconds 65
 ```
 
-Then open the dashboard and watch the executions populate. Every row is a
-real trial; the selector-tier bars, step latencies and token counts are all
-read from SQLite. Select a run to inspect checks, observed values, failed
-attempts and retries. Older rows without evidence remain ungraded.
+Then open the dashboard and watch the executions populate. Every row is a real
+trial; selector-tier bars, step latencies and token counts are read from
+SQLite. Select a run to inspect checks, observed values, failed attempts and
+retries.
 
 ## Components
 
@@ -307,21 +243,21 @@ attempts and retries. Older rows without evidence remain ungraded.
 
 See [`docs/limitations.md`](docs/limitations.md). Short list:
 
-- Mocks only. Real-world sites are a different reliability problem (ads,
-  cookie banners, canvas / shadow DOM, auth).
+- Mocks only. Real-world sites are a different reliability problem (ads, cookie
+  banners, canvas / shadow DOM, auth).
 - No MCP server is implemented.
 - Vision fallback clicks *benign* targets only; consequential controls are
   DOM-only by design. Typing into a vision-located field and below-the-fold
   targets are not handled. A nameless canvas control can't be verified against
   the DOM, so a benign click mislocated onto one is only guarded by the
-  model-read label. Coordinate accuracy is proven with Gemini on the mocks but is
-  model-dependent in general.
-- Verifier uses a model fallback — that's model-quality-dependent and
-  explicitly labeled. The vision locator is labeled the same way.
-- The human gate classifies "consequential" by the target's accessible
-  *name* (English markers). A click given only as a raw `css` selector, or a
-  non-English label, is not caught. Pausing on a low-confidence *completion*
-  is planned, not shipped — the gate guards consequential actions only.
+  model-read label. Coordinate accuracy is proven with Gemini on the mocks but
+  is model-dependent in general.
+- Verifier uses a model fallback — model-quality-dependent and explicitly
+  labeled. The vision locator is labeled the same way.
+- The human gate classifies "consequential" by the target's accessible *name*
+  (English markers). A click given only as a raw `css` selector, or a
+  non-English label, is not caught. Pausing on a low-confidence *completion* is
+  planned, not shipped — the gate guards consequential actions only.
 
 ## License
 
