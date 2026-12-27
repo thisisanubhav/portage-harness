@@ -18,7 +18,7 @@ def client() -> TestClient:
 
 def test_seed_counts(client: TestClient) -> None:
     state = client.get("/__state").json()
-    assert state["counts"] == {"tickets": 8, "customers": 6, "events": 0, "drafts": 0}
+    assert state["counts"] == {"tickets": 8, "customers": 6, "events": 0, "drafts": 0, "sent": 0}
 
 
 def test_inbox_list_renders_all_tickets(client: TestClient) -> None:
@@ -121,4 +121,7 @@ def test_reset_clears_mutations_and_chaos(client: TestClient) -> None:
 
     state = client.get("/__state").json()
     assert state["counts"]["drafts"] == 0
-    assert state["chaos"] == {"selector_drift": False, "nav_stall_ms": 0, "popup": False, "ticket_503_once": False}
+    assert state["chaos"] == {
+        "selector_drift": False, "nav_stall_ms": 0, "popup": False,
+        "ticket_503_once": False, "canvas_controls": False,
+    }

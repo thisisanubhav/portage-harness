@@ -24,6 +24,7 @@ from apps.mocks.state import (
     find_customer_by_email,
     new_state,
     save_draft,
+    send_reply,
 )
 
 HERE = Path(__file__).parent
@@ -125,6 +126,18 @@ async def inbox_save_draft(ticket_id: str, draft: str = Form(...)) -> RedirectRe
     return RedirectResponse(f"/inbox/{ticket_id}", status_code=303)
 
 
+@app.post("/inbox/{ticket_id}/send")
+async def inbox_send_reply(ticket_id: str, draft: str = Form(...)) -> RedirectResponse:
+    """Consequential: the reply is sent. This is the action a harness run gates
+    behind human approval."""
+    if ticket_id not in _state.tickets:
+        raise HTTPException(404, detail=f"ticket {ticket_id} not found")
+    if not draft.strip():
+        raise HTTPException(400, detail="cannot send an empty reply")
+    send_reply(_state, ticket_id, draft.strip())
+    return RedirectResponse(f"/inbox/{ticket_id}", status_code=303)
+
+
 # ---- crm ----
 
 @app.get("/crm", response_class=HTMLResponse)
@@ -220,6 +233,7 @@ class ChaosUpdate(BaseModel):
     nav_stall_ms: int | None = None
     popup: bool | None = None
     ticket_503_once: bool = False
+    canvas_controls: bool | None = None
 
 
 @app.post("/__chaos")

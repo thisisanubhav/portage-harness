@@ -65,14 +65,96 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | "No checks declared" is reported as `not_checked`, never as a failure. | `tests/test_verifier.py::test_no_checks_reports_not_checked_not_failed` |
 | Policy fail-closed on off-site navigation; the agent corrects and continues. | `tests/test_recovery_integration.py::test_runtime_with_recovery_denies_offsite_navigate` |
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
+| The agent pauses before a consequential action and sends only what a human approves; an approved send runs exactly once; a rejection blocks it and returns the human's note to the agent. | `tests/test_handoff.py` |
+| When the DOM resolver finds nothing, the vision fallback locates a *benign* target in a screenshot and clicks it; consequential controls are DOM-only; an off-target, mislabeled, consequential, or no-effect locate is refused, not clicked. | `tests/test_vision.py` |
 
-**89 tests. Run `uv run pytest`.**
+**121 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
 context marked "already happened — do not repeat them." Whether a given model
 heeds that is a model property, not a harness guarantee. The test asserts the
 mechanism, not the model.
+
+## Human-in-the-loop: step in before it sends
+
+The harness owns reliability; a human owns the irreversible call. When the
+agent is about to take a **consequential** action (send, submit, pay, delete,
+post), it pauses, holds the live browser page, and writes an approval request
+to the same SQLite the dashboard reads. The dashboard shows a "waiting for you"
+banner with the action, the target, and a snapshot of the page the agent would
+act on. You **approve** it, or **reject with guidance**:
+
+- **Approve** → the held page resumes and the action runs **once** (an approved
+  write is never retried — one approval, one attempt).
+- **Reject** → the action never reaches the site, and your note is returned to
+  the agent as context for its next step.
+- **No answer** → on timeout the run ends *interrupted* with no side effect; it
+  is never silently approved.
+
+The agent holds the page open the whole time rather than checkpoint-and-resume,
+so text it has already typed is still there when you approve. The wait does not
+count against the run's time budget. This is review of a consequential step —
+approve or reject with guidance — not taking over the browser.
+
+See it live (deterministic, no model or API key needed):
+
+```bash
+./scripts/dev.sh                          # mocks + api + dashboard
+uv run python scripts/handoff_demo.py     # drafts a reply, then pauses to SEND
+# open http://127.0.0.1:5173 and Approve or Reject the banner
+```
+
+## Vision fallback: DOM when it's there, pixels when it isn't
+
+The semantic resolver wins on real accessibility markup. When it can't — a
+control drawn on a `<canvas>`, an icon with no accessible name — the harness
+falls back to **locating the target in a screenshot and clicking by
+coordinate**, instead of giving up. The winning path is recorded as the
+`vision` tier, so the dashboard shows exactly when the semantic path was
+bypassed.
+
+It is deliberately narrow and guarded:
+
+- **Benign clicks only — consequential actions are DOM-only.** A pixel click on
+  a control with no DOM name has no trustworthy ground truth that it is the right
+  control. Rather than build a model-checks-model approval flow, a consequential
+  action (Send, Pay, Delete…) is never performed by vision: if the DOM can't
+  resolve it, it fails honestly. Vision recovers the *benign* clicks DOM
+  resolution missed.
+- **DOM first, always.** Vision runs only after DOM resolution *fails* (not on a
+  timeout — the click may already have landed), only for a `Click`, and only for
+  a named (not css-only) target.
+- **The model only proposes a location.** It returns a normalized point and the
+  label it read; it never decides whether an action runs. If it reads the control
+  it found as consequential, vision refuses — so a benign request can't be
+  steered onto a Send.
+- **Located points are checked against the real page.** The point must be in the
+  viewport and its label must match the request. If a *named* DOM control sits
+  under the point, `elementFromPoint` confirms its real name matches and is not
+  consequential, so a mislabeled locate that lands on the wrong control is
+  refused. (A nameless canvas control yields no name to check — there the
+  model-read-label refusal is the only guard, a documented limit.)
+- **A pixel click must actually do something.** A coordinate click always
+  "succeeds" mechanically, so the harness polls for a page change (URL or full
+  visible body text) for a few seconds — a click that changes nothing is a
+  failure, visible to loop detection. If the page can't be read before the click,
+  it doesn't click.
+- **Off by default, cost-capped.** Enable with `PORTAGE_VISION_ENABLED` +
+  `PORTAGE_VISION_MODEL` (a vision model on your OpenAI-compatible endpoint);
+  calls per run are capped and their tokens count toward the budget. By default
+  vision reuses the active provider's endpoint; set `PORTAGE_VISION_BASE_URL` /
+  `PORTAGE_VISION_API_KEY` to run it on a different one — e.g. keep a text
+  provider for the agent loop and use Gemini's OpenAI-compatible endpoint for
+  vision.
+
+**Status: proven with a real vision model.** Every guard is covered by
+`tests/test_vision.py` against canvas controls that no DOM tier can see. For
+coordinate *accuracy*, an end-to-end run against the canvas mock with Gemini
+(`gemini-3.8-flash`, via its OpenAI-compatible endpoint) located both the
+`Save draft` and `Send reply` canvases **inside their true bounding boxes** and
+told them apart (0.95–0.99 confidence). A call that dropped on the wire degraded
+to "not found" — the intended fail-safe, no crash, no stray click.
 
 ## Scripted benchmarks
 
@@ -195,7 +277,9 @@ attempts and retries. Older rows without evidence remain ungraded.
 | `packages/portage/executor/` | Playwright primitives + tiered semantic resolver (role+name → label → placeholder → text → css). Logs which tier won. |
 | `packages/portage/verifier/` | Deterministic checks primary (DOM / URL / text-present), model judge secondary and clearly labeled. Never reads `/__state`. |
 | `packages/portage/recovery/` | Bounded retries with exponential backoff, loop detection, structured events. |
-| `packages/portage/policy/` | Domain allowlist, consequential-action approval gate, secret redaction. |
+| `packages/portage/policy/` | Domain allowlist, consequential-action classification + sync approval gate, secret redaction. |
+| `packages/portage/handoff/` | Human-in-the-loop gate: pause on a consequential action, hold the live page, resolve via a scripted/auto/DB-polling gate. |
+| `packages/portage/vision/` | Vision fallback locator: find a target in a screenshot when the DOM can't. Scripted + model-backed; the recovery engine owns the click and the guards. |
 | `packages/portage/memory/` | SQLite persistence: executions, steps, checkpoints. Resume from last checkpoint. |
 | `packages/portage/providers/` | One OpenAI-compatible client (Groq / Ollama / OpenAI) + ScriptedProvider for deterministic tests. |
 | `apps/mocks/` | Three mock apps (inbox, CRM, calendar) in one FastAPI process. `/__state`, `/__chaos`, `/__reset` out-of-band endpoints. |
@@ -210,9 +294,18 @@ See [`docs/limitations.md`](docs/limitations.md). Short list:
 - Mocks only. Real-world sites are a different reliability problem (ads,
   cookie banners, canvas / shadow DOM, auth).
 - No MCP server is implemented.
-- No vision-first fallback when DOM is unusable.
+- Vision fallback clicks *benign* targets only; consequential controls are
+  DOM-only by design. Typing into a vision-located field and below-the-fold
+  targets are not handled. A nameless canvas control can't be verified against
+  the DOM, so a benign click mislocated onto one is only guarded by the
+  model-read label. Coordinate accuracy is proven with Gemini on the mocks but is
+  model-dependent in general.
 - Verifier uses a model fallback — that's model-quality-dependent and
-  explicitly labeled.
+  explicitly labeled. The vision locator is labeled the same way.
+- The human gate classifies "consequential" by the target's accessible
+  *name* (English markers). A click given only as a raw `css` selector, or a
+  non-English label, is not caught. Pausing on a low-confidence *completion*
+  is planned, not shipped — the gate guards consequential actions only.
 
 ## License
 

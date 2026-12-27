@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from apps.api.deps import get_store, shutdown, startup
 from portage import __version__
 from portage.config import settings
+from portage.db.models import Approval
 from portage.memory import MemoryStore
 
 
@@ -37,9 +38,67 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__, "provider": settings.portage_provider}
 
 
+def _approval_dict(a: Approval) -> dict:
+    return {
+        "id": a.id,
+        "execution_id": a.execution_id,
+        "step_index": a.step_index,
+        "kind": a.kind,
+        "action_kind": a.action_kind,
+        "action": _safe_json(a.action_json),
+        "target_label": a.target_label,
+        "reason": a.reason,
+        "url": a.url,
+        "snapshot": a.snapshot,
+        "status": a.status,
+        "decided_by": a.decided_by,
+        "note": a.note,
+        "created_at": a.created_at.isoformat() if a.created_at else "",
+        "decided_at": a.decided_at.isoformat() if a.decided_at else "",
+    }
+
+
+@app.get("/api/approvals")
+async def list_pending_approvals(store: MemoryStore = Depends(get_store)) -> dict:
+    """Every execution currently blocked on a human. Powers the dashboard's
+    'waiting for you' banner."""
+    rows = await store.list_pending_approvals(limit=50)
+    return {"approvals": [_approval_dict(a) for a in rows]}
+
+
+@app.post("/api/executions/{execution_id}/approvals/{approval_id}")
+async def decide_approval(
+    execution_id: str,
+    approval_id: int,
+    body: dict = Body(...),
+    store: MemoryStore = Depends(get_store),
+) -> dict:
+    """Record a human's decision. `decision` is 'approve' or 'reject'.
+
+    404 if the approval does not exist or belongs to another execution.
+    409 if it was already decided (or expired) — a second click can't flip it.
+    """
+    decision = str(body.get("decision", "")).lower()
+    if decision not in {"approve", "reject"}:
+        raise HTTPException(400, detail="decision must be 'approve' or 'reject'")
+    existing = await store.get_approval(approval_id)
+    if existing is None or existing.execution_id != execution_id:
+        raise HTTPException(404, detail="approval not found for this execution")
+    changed = await store.resolve_approval(
+        approval_id,
+        approved=(decision == "approve"),
+        decided_by=str(body.get("decided_by", "") or "dashboard"),
+        note=str(body.get("note", "") or ""),
+    )
+    if not changed:
+        raise HTTPException(409, detail=f"approval already {existing.status}")
+    return {"ok": True, "approval": _approval_dict(await store.get_approval(approval_id))}
+
+
 @app.get("/api/executions")
 async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
     rows = await store.list_executions(limit=50)
+    pending = {a.execution_id: a for a in await store.list_pending_approvals(limit=50)}
     return {
         "executions": [
             {
@@ -48,6 +107,7 @@ async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
                     r.evidence.verification["passed"]
                     if r.evidence and r.evidence.verification else None
                 ),
+                "awaiting": _approval_dict(pending[r.id]) if r.id in pending else None,
                 "task_id": r.task_id,
                 "instruction": r.instruction[:140],
                 "status": r.status,
@@ -74,10 +134,15 @@ async def get_execution(execution_id: str, store: MemoryStore = Depends(get_stor
     if not row:
         raise HTTPException(404, detail="not found")
     steps = await store.list_steps(execution_id)
+    approvals = await store.list_approvals(execution_id)
     evidence = row.evidence
     return {
         "verification": evidence.verification if evidence else None,
         "recovery": evidence.recovery if evidence else [],
+        "approvals": [_approval_dict(a) for a in approvals],
+        "awaiting": next(
+            (_approval_dict(a) for a in approvals if a.status == "pending"), None
+        ),
         "execution": {
             "id": row.id,
             "task_id": row.task_id,

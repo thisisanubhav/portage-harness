@@ -1,7 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 
 type Health = { status: string; version: string; provider: string }
-type Filter = 'all' | 'harness' | 'baseline' | 'attention'
+type Filter = 'all' | 'harness' | 'baseline' | 'attention' | 'awaiting'
+
+type Approval = {
+  id: number
+  execution_id: string
+  step_index: number
+  kind: string
+  action_kind: string
+  action: any
+  target_label: string
+  reason: string
+  url: string
+  snapshot: string
+  status: string
+  decided_by: string
+  note: string
+  created_at: string
+  decided_at: string
+}
 
 type ExecutionSummary = {
   id: string
@@ -9,6 +27,7 @@ type ExecutionSummary = {
   instruction: string
   status: string
   verified?: boolean | null
+  awaiting?: Approval | null
   success: boolean
   reason: string
   provider: string
@@ -45,6 +64,8 @@ type ExecutionDetail = {
     checks: { name: string; kind: string; ok: boolean; detail: string }[]
   } | null
   recovery: { step_index: number; kind: string; detail: string; recovered: boolean }[]
+  approvals: Approval[]
+  awaiting?: Approval | null
   execution: ExecutionSummary & {
     goals: string[]
     start_url: string
@@ -76,11 +97,12 @@ function StatusBadge({ status, success }: { status: string; success: boolean }) 
   const color =
     status === 'completed' && success ? 'text-neutral-300 bg-neutral-900 border-neutral-700' :
     status === 'completed' ? 'text-amber-300 bg-amber-950 border-amber-900' :
+    status === 'awaiting_approval' ? 'text-violet-200 bg-violet-950 border-violet-800' :
     status === 'interrupted' ? 'text-sky-300 bg-sky-950 border-sky-900' :
     status === 'failed' ? 'text-rose-300 bg-rose-950 border-rose-900' :
     status === 'running' ? 'text-neutral-300 bg-neutral-800 border-neutral-700' :
     'text-neutral-400 bg-neutral-900 border-neutral-800'
-  const label = success ? 'Agent done' : status
+  const label = success ? 'Agent done' : status === 'awaiting_approval' ? 'Awaiting you' : status
   return (
     <span className={`inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 border rounded mono ${color}`}>
       {label}
@@ -96,7 +118,7 @@ function ModeBadge({ mode }: { mode: string }) {
 }
 
 function TierBar({ counts }: { counts: Record<string, number> }) {
-  const order = ['role+name', 'label', 'placeholder', 'text', 'css']
+  const order = ['role+name', 'label', 'placeholder', 'text', 'css', 'vision']
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   if (!total) return <span className="text-neutral-600 text-xs mono">—</span>
   return (
@@ -110,6 +132,7 @@ function TierBar({ counts }: { counts: Record<string, number> }) {
           tier === 'label' ? 'bg-sky-500' :
           tier === 'placeholder' ? 'bg-indigo-500' :
           tier === 'text' ? 'bg-amber-500' :
+          tier === 'vision' ? 'bg-fuchsia-500' :
           'bg-rose-500'
         return <div key={tier} className={bg} style={{ width: `${w}%` }} />
       })}
@@ -120,26 +143,49 @@ function TierBar({ counts }: { counts: Record<string, number> }) {
 function App() {
   const [health, setHealth] = useState<Health | null>(null)
   const [executions, setExecutions] = useState<ExecutionSummary[] | null>(null)
+  const [approvals, setApprovals] = useState<Approval[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<ExecutionDetail | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [deciding, setDeciding] = useState<number | null>(null)
 
   async function refresh() {
     try {
-      const [h, e] = await Promise.all([
+      const [h, e, a] = await Promise.all([
         fetch('/api/health').then((r) => { if (!r.ok) throw Error('Health request failed'); return r.json() }),
         fetch('/api/executions').then((r) => { if (!r.ok) throw Error('Executions request failed'); return r.json() }),
+        fetch('/api/approvals').then((r) => r.ok ? r.json() : { approvals: [] }),
       ])
       setHealth(h)
       setExecutions(e.executions || [])
+      setApprovals(a.approvals || [])
       setErr(null)
       setLastUpdated(new Date())
       setSelectedId(current => current ?? e.executions?.[0]?.id ?? null)
     } catch (e: any) {
       setErr(String(e))
+    }
+  }
+
+  async function decide(a: Approval, decision: 'approve' | 'reject', note = '') {
+    setDeciding(a.id)
+    try {
+      const r = await fetch(`/api/executions/${a.execution_id}/approvals/${a.id}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision, note, decided_by: 'dashboard' }),
+      })
+      if (!r.ok && r.status !== 409) throw Error(`decision failed (${r.status})`)
+      // Jump to the execution the human just acted on, then refresh.
+      setSelectedId(a.execution_id)
+      await refresh()
+    } catch (e: any) {
+      setErr(String(e))
+    } finally {
+      setDeciding(null)
     }
   }
 
@@ -166,6 +212,7 @@ function App() {
       total: executions.length,
       verified: executions.filter(e => e.verified === true).length,
       attention: executions.filter(e => e.verified === false || e.status === 'failed').length,
+      awaiting: executions.filter(e => e.status === 'awaiting_approval').length,
       running: executions.filter(e => e.status === 'running').length,
     }
   }, [executions])
@@ -173,7 +220,8 @@ function App() {
   const visible = useMemo(() => (executions ?? []).filter(e => {
     const matchesQuery = `${e.task_id} ${e.instruction} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())
     const matchesFilter = filter === 'all' || e.mode === filter ||
-      (filter === 'attention' && (e.verified === false || e.status === 'failed'))
+      (filter === 'attention' && (e.verified === false || e.status === 'failed')) ||
+      (filter === 'awaiting' && e.status === 'awaiting_approval')
     return matchesQuery && matchesFilter
   }), [executions, query, filter])
 
@@ -194,9 +242,14 @@ function App() {
           <div className="stat-card"><span>Executions</span><strong>{stats?.total ?? '—'}</strong><small>Recent runs</small></div>
           <div className="stat-card"><span>Verified</span><strong className="stat-good">{stats?.verified ?? '—'}</strong><small>Checks passed</small></div>
           <div className="stat-card"><span>Needs attention</span><strong className="stat-bad">{stats?.attention ?? '—'}</strong><small>Failed checks or runs</small></div>
+          <div className="stat-card"><span>Awaiting you</span><strong className="stat-live">{stats?.awaiting ?? '—'}</strong><small>Paused for approval</small></div>
           <div className="stat-card"><span>Running</span><strong className="stat-live">{stats?.running ?? '—'}</strong><small>In progress</small></div>
         </div>
       </div>
+
+      {approvals.length > 0 && (
+        <ApprovalBanner approvals={approvals} deciding={deciding} onDecide={decide} />
+      )}
 
       <main className="workspace">
         {/* LEFT: execution list */}
@@ -205,7 +258,7 @@ function App() {
           <div className="list-controls">
             <label className="search-field"><span aria-hidden="true">⌕</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tasks or runs" aria-label="Search executions" /></label>
             <div className="filter-row" role="group" aria-label="Filter executions">
-              {(['all', 'harness', 'baseline', 'attention'] as Filter[]).map(value => <button key={value} type="button" className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? 'All' : value === 'attention' ? 'Attention' : value}</button>)}
+              {(['all', 'harness', 'baseline', 'attention', 'awaiting'] as Filter[]).map(value => <button key={value} type="button" className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? 'All' : value === 'attention' ? 'Attention' : value === 'awaiting' ? 'Awaiting' : value}</button>)}
             </div>
           </div>
           <div className="execution-list">
@@ -280,7 +333,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 </div>
               </div>
 
-              <Evidence detail={detail} />
+              <Evidence detail={detail} deciding={deciding} onDecide={decide} />
               {detail.execution.goals.length > 0 && (
                 <div className="border-b border-neutral-800 px-6 py-3">
                   <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1.5">Plan</div>
@@ -334,11 +387,113 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
   )
 }
 
-function Evidence({ detail }: { detail: ExecutionDetail }) {
-  const { verification, recovery, execution } = detail
+// The exact content being approved (field values) is shown expanded, always
+// visible; the longer page-element list sits behind an expander. Must match the
+// delimiter in runtime.py.
+const PAGE_ELEMENTS_DELIM = '===PAGE ELEMENTS==='
+
+function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
+  const i = snapshot.indexOf(PAGE_ELEMENTS_DELIM)
+  const fields = (i >= 0 ? snapshot.slice(0, i) : snapshot).trim()
+  const elements = i >= 0 ? snapshot.slice(i + PAGE_ELEMENTS_DELIM.length).trim() : ''
+  return (
+    <div className="space-y-1">
+      {fields && (
+        <div className="text-[11px]">
+          <div className="text-neutral-500 mb-1">Content the agent will submit</div>
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-violet-100">{fields}</pre>
+        </div>
+      )}
+      {elements && (
+        <details className="text-[11px] text-neutral-400">
+          <summary className="cursor-pointer text-neutral-500">Page elements</summary>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-neutral-400">{elements}</pre>
+        </details>
+      )}
+    </div>
+  )
+}
+
+function ApprovalCard({ approval, deciding, onDecide, compact }: {
+  approval: Approval
+  deciding: number | null
+  onDecide: (a: Approval, d: 'approve' | 'reject', note?: string) => void
+  compact?: boolean
+}) {
+  const [note, setNote] = useState('')
+  const busy = deciding === approval.id
+  return (
+    <div className="rounded-lg border border-violet-800 bg-violet-950/40 p-3 space-y-2">
+      <div className="flex items-start gap-3 flex-wrap">
+        <span className="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 border border-violet-700 rounded mono text-violet-200">
+          Approval needed
+        </span>
+        <div className="min-w-0 text-xs">
+          <div className="text-violet-100 font-medium break-words">
+            {approval.action_kind} · {approval.target_label}
+          </div>
+          <div className="text-neutral-400 mono text-[11px] break-all">{approval.url}</div>
+          {compact && <div className="text-neutral-500 mono text-[11px]">run {approval.execution_id} · step {approval.step_index}</div>}
+        </div>
+      </div>
+      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} />}
+      <div className="flex items-center gap-2 flex-wrap">
+        <input
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          placeholder="Optional guidance if you reject…"
+          aria-label="Guidance note"
+          className="flex-1 min-w-[160px] bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-neutral-200 placeholder:text-neutral-600"
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onDecide(approval, 'approve', note)}
+          className="text-xs font-medium px-3 py-1 rounded border border-emerald-700 bg-emerald-950 text-emerald-200 hover:bg-emerald-900 disabled:opacity-50"
+        >{busy ? '…' : 'Approve'}</button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onDecide(approval, 'reject', note)}
+          className="text-xs font-medium px-3 py-1 rounded border border-rose-800 bg-rose-950 text-rose-200 hover:bg-rose-900 disabled:opacity-50"
+        >{busy ? '…' : 'Reject'}</button>
+      </div>
+    </div>
+  )
+}
+
+function ApprovalBanner({ approvals, deciding, onDecide }: {
+  approvals: Approval[]
+  deciding: number | null
+  onDecide: (a: Approval, d: 'approve' | 'reject', note?: string) => void
+}) {
+  return (
+    <div className="mx-4 mt-3 rounded-xl border border-violet-800 bg-violet-950/30 p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-violet-400" /></span>
+        <h2 className="text-sm font-medium text-violet-100">{approvals.length} action{approvals.length > 1 ? 's' : ''} waiting for you</h2>
+        <span className="text-xs text-neutral-400">The agent paused before a consequential step and is holding the page.</span>
+      </div>
+      <div className="grid gap-2 md:grid-cols-2">
+        {approvals.map(a => <ApprovalCard key={a.id} approval={a} deciding={deciding} onDecide={onDecide} compact />)}
+      </div>
+    </div>
+  )
+}
+
+function Evidence({ detail, deciding, onDecide }: {
+  detail: ExecutionDetail
+  deciding: number | null
+  onDecide: (a: Approval, d: 'approve' | 'reject', note?: string) => void
+}) {
+  const { verification, recovery, execution, approvals, awaiting } = detail
   const passed = verification?.checks.filter(c => c.ok).length
+  const resolved = (approvals ?? []).filter(a => a.status !== 'pending')
   return (
     <section aria-label="Verification" className="border-b border-neutral-800 px-6 py-4 space-y-3">
+      {awaiting && (
+        <ApprovalCard approval={awaiting} deciding={deciding} onDecide={onDecide} />
+      )}
       <div className="flex items-center gap-3">
         <h2 className="text-sm font-medium">Verification</h2>
         {verification ? (
@@ -373,6 +528,19 @@ function Evidence({ detail }: { detail: ExecutionDetail }) {
           ))}
         </div>
       )}
+      {resolved.length > 0 && (
+        <div className="bg-violet-950/30 border-l-2 border-violet-500 pl-3 py-2 text-xs space-y-1">
+          <h3 className="text-violet-200 font-medium">Human decisions</h3>
+          {resolved.map((a) => (
+            <p key={a.id} className="text-neutral-300 break-words">
+              Step {a.step_index} · {a.action_kind} {a.target_label} ·{' '}
+              <span className={a.status === 'approved' ? 'text-emerald-400' : a.status === 'rejected' ? 'text-rose-400' : 'text-neutral-500'}>{a.status}</span>
+              {a.decided_by && <span className="text-neutral-500"> by {a.decided_by}</span>}
+              {a.note && <span className="text-neutral-400"> — “{a.note}”</span>}
+            </p>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -395,6 +563,7 @@ function TierPill({ tier }: { tier: string }) {
     tier === 'label' ? 'text-sky-300 bg-sky-950 border-sky-900' :
     tier === 'placeholder' ? 'text-indigo-300 bg-indigo-950 border-indigo-900' :
     tier === 'text' ? 'text-amber-300 bg-amber-950 border-amber-900' :
+    tier === 'vision' ? 'text-fuchsia-300 bg-fuchsia-950 border-fuchsia-900' :
     'text-rose-300 bg-rose-950 border-rose-900'
   return <span className={`text-[10px] px-1.5 py-0.5 border rounded ${cls}`}>{tier}</span>
 }

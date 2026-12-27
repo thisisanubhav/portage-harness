@@ -37,6 +37,20 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
 
+    # Vision fallback (off by default). Needs a vision-capable model on an
+    # OpenAI-compatible endpoint. By default it reuses the ACTIVE provider's
+    # endpoint (base_url + key) and only the model id differs — fine when that
+    # provider is multimodal. To use a DIFFERENT endpoint for vision only (e.g.
+    # keep a text provider like Groq for the agent loop and use Gemini's
+    # OpenAI-compatible endpoint for vision), set vision_base_url / vision_api_key.
+    # The locator degrades to not-found on any error, so a wrong id is loud but
+    # not fatal.
+    portage_vision_enabled: bool = False
+    portage_vision_model: str = ""
+    portage_vision_base_url: str = ""   # blank = reuse the active provider's
+    portage_vision_api_key: str = ""    # blank = reuse the active provider's
+    portage_vision_timeout_s: float = 120.0  # vision models can be slow
+
     # Runtime
     portage_db_url: str = "sqlite+aiosqlite:///./portage.db"
     portage_mock_url: str = "http://127.0.0.1:8081"
@@ -60,6 +74,26 @@ class Settings(BaseSettings):
                 return self.openai_base_url, self.openai_api_key, self.openai_model
             case "scripted":
                 return "scripted://", "", "scripted"
+
+    def vision_config(self) -> tuple[str, str, str]:
+        """(base_url, api_key, model) for the vision locator. Defaults to the
+        active provider's endpoint; vision_base_url / vision_api_key override it,
+        so vision can run on a multimodal endpoint (e.g. Gemini) while the agent
+        loop stays on a text provider.
+
+        A DISTINCT vision_base_url never inherits the active provider's key: that
+        would POST one vendor's secret to another vendor's endpoint. With a
+        separate endpoint you must supply its own key (blank → no key sent, and
+        auth fails loudly rather than leaking a credential)."""
+        base, key, _ = self.provider_config()
+        if self.portage_vision_base_url:
+            # Separate endpoint: use only its own key, never the active one.
+            base = self.portage_vision_base_url
+            key = self.portage_vision_api_key
+        elif self.portage_vision_api_key:
+            # Same endpoint as the active provider; an explicit key may override.
+            key = self.portage_vision_api_key
+        return base, key, self.portage_vision_model
 
 
 settings = Settings()

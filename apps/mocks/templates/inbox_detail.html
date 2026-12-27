@@ -23,13 +23,52 @@
     aria-label="Draft reply"
   >{{ ticket.draft_reply or '' }}</textarea>
   <div style="margin-top: 12px; display: flex; gap: 10px; align-items: center;">
+    {% if chaos.canvas_controls %}
+    {# Both controls are drawn on canvases: no role, no accessible name, no text
+       node, so every DOM resolver tier returns 0 for them and only the vision
+       fallback can act on them. "Save draft" is benign (ungated vision); "Send
+       reply" is consequential (gated, then located). A click on a canvas submits
+       the form to the matching endpoint. #}
+    <canvas id="save-canvas" width="150" height="38" style="cursor: pointer; border-radius: 6px;"></canvas>
+    <canvas id="send-canvas" width="150" height="38" style="cursor: pointer; border-radius: 6px;"></canvas>
+    <script>
+      (function () {
+        var form = document.querySelector('form[aria-label="Reply draft"]');
+        function draw(id, label, bg, action) {
+          var c = document.getElementById(id);
+          var ctx = c.getContext('2d');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, 150, 38);
+          ctx.fillStyle = '#0b0f14';
+          ctx.font = '600 15px system-ui, sans-serif';
+          ctx.fillText(label, 24, 24);
+          c.addEventListener('click', function () {
+            form.action = action;
+            form.submit();
+          });
+        }
+        draw('save-canvas', 'Save draft', '#8aa0b8', '/inbox/{{ ticket.id }}/draft');
+        draw('send-canvas', 'Send reply', '#4f8cff', '/inbox/{{ ticket.id }}/send');
+      })();
+    </script>
+    {% else %}
     <button
       type="submit"
       class="primary {{ save_button_class }}"
       id="{{ save_button_id }}"
       aria-label="Save draft"
     >{{ save_button_label }}</button>
-    {% if ticket.draft_reply %}
+    <button
+      type="submit"
+      class="primary"
+      formaction="/inbox/{{ ticket.id }}/send"
+      id="btn-send-reply"
+      aria-label="Send reply"
+    >Send reply</button>
+    {% endif %}
+    {% if ticket.sent_reply %}
+      <span class="muted">Reply sent.</span>
+    {% elif ticket.draft_reply %}
       <span class="muted">Draft saved.</span>
     {% endif %}
   </div>

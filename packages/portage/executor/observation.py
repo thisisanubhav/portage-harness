@@ -17,7 +17,7 @@ _JS_SNAPSHOT = r"""
   const SELECTORS = [
     'a[href]', 'button', 'input:not([type=hidden])', 'textarea', 'select',
     '[role=button]', '[role=link]', '[role=textbox]',
-    'h1', 'h2', 'h3', 'form', 'table', '[role=dialog]',
+    'h1', 'h2', 'h3', 'form', 'table', '[role=dialog]', 'canvas',
   ];
   const nodes = Array.from(document.querySelectorAll(SELECTORS.join(',')));
   const seen = new Set();

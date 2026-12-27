@@ -8,11 +8,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from portage.db.engine import session_scope
-from portage.db.models import BenchmarkEvidence, Checkpoint, Execution, Step
+from portage.db.models import (
+    Approval,
+    BenchmarkEvidence,
+    Checkpoint,
+    Execution,
+    Step,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -157,6 +163,131 @@ class MemoryStore:
             )
             return (await s.execute(stmt)).scalar_one_or_none()
 
+    # ---- approvals (human-in-the-loop) ----
+
+    async def create_approval(
+        self,
+        *,
+        execution_id: str,
+        step_index: int,
+        action_kind: str,
+        action_json: str,
+        target_label: str,
+        reason: str,
+        url: str,
+        snapshot: str,
+        kind: str = "consequential_action",
+    ) -> int:
+        """Record a pending approval AND flip the execution to awaiting_approval
+        in one transaction, so the dashboard never sees a running execution that
+        is secretly blocked (or a blocked one with no visible request)."""
+        async with session_scope(self._sf) as s:
+            approval = Approval(
+                execution_id=execution_id,
+                step_index=step_index,
+                kind=kind,
+                action_kind=action_kind,
+                action_json=action_json,
+                target_label=target_label,
+                reason=reason,
+                url=url,
+                snapshot=snapshot[:8000],
+                status="pending",
+            )
+            s.add(approval)
+            execution = await s.get(Execution, execution_id)
+            if execution is not None and execution.status == "running":
+                execution.status = "awaiting_approval"
+            await s.flush()
+            return approval.id
+
+    async def get_approval(self, approval_id: int) -> Approval | None:
+        async with session_scope(self._sf) as s:
+            return await s.get(Approval, approval_id)
+
+    async def pending_approval(self, execution_id: str) -> Approval | None:
+        async with session_scope(self._sf) as s:
+            stmt = (
+                select(Approval)
+                .where(Approval.execution_id == execution_id, Approval.status == "pending")
+                .order_by(Approval.id.desc())
+                .limit(1)
+            )
+            return (await s.execute(stmt)).scalar_one_or_none()
+
+    async def list_approvals(self, execution_id: str) -> list[Approval]:
+        async with session_scope(self._sf) as s:
+            stmt = (
+                select(Approval)
+                .where(Approval.execution_id == execution_id)
+                .order_by(Approval.id)
+            )
+            return list((await s.execute(stmt)).scalars())
+
+    async def list_pending_approvals(self, limit: int = 50) -> list[Approval]:
+        async with session_scope(self._sf) as s:
+            stmt = (
+                select(Approval)
+                .where(Approval.status == "pending")
+                .order_by(Approval.created_at.desc())
+                .limit(limit)
+            )
+            return list((await s.execute(stmt)).scalars())
+
+    async def resolve_approval(
+        self, approval_id: int, *, approved: bool, decided_by: str = "", note: str = "",
+    ) -> bool:
+        """Atomic compare-and-set on status='pending'. Returns True if THIS call
+        made the decision; False if the row was missing or already decided (so
+        the API can answer 409 and two concurrent clicks can't both win).
+
+        The transition is a single UPDATE ... WHERE status='pending' — not a
+        read-then-write — so two sessions racing to decide cannot overwrite each
+        other. Only the winner returns the execution to `running`.
+        """
+        async with session_scope(self._sf) as s:
+            result = await s.execute(
+                update(Approval)
+                .where(Approval.id == approval_id, Approval.status == "pending")
+                .values(
+                    status="approved" if approved else "rejected",
+                    decided_by=decided_by, note=note, decided_at=datetime.now(UTC),
+                )
+            )
+            if result.rowcount != 1:
+                return False
+            approval = await s.get(Approval, approval_id)
+            if approval is not None:
+                execution = await s.get(Execution, approval.execution_id)
+                if execution is not None and execution.status == "awaiting_approval":
+                    execution.status = "running"
+            return True
+
+    async def expire_approval(self, approval_id: int) -> bool:
+        """Atomically expire a still-pending approval (gate timeout). Returns True
+        if THIS call expired it; False if it was already decided — which the gate
+        uses to honour a decision that landed in the final race window rather than
+        reporting a spurious timeout. No execution status change: the runtime owns
+        the terminal execution status."""
+        async with session_scope(self._sf) as s:
+            result = await s.execute(
+                update(Approval)
+                .where(Approval.id == approval_id, Approval.status == "pending")
+                .values(status="expired", decided_at=datetime.now(UTC))
+            )
+            return result.rowcount == 1
+
+    async def expire_pending_approvals(self, execution_id: str) -> None:
+        """On resume, no stale pending request may linger. Any left pending is
+        expired so it is never reused as a decision for the resumed run."""
+        async with session_scope(self._sf) as s:
+            stmt = select(Approval).where(
+                Approval.execution_id == execution_id, Approval.status == "pending"
+            )
+            for approval in (await s.execute(stmt)).scalars():
+                approval.status = "expired"
+                approval.decided_at = datetime.now(UTC)
+
     async def save_evidence(
         self, execution_id: str, verification: dict | None, recovery: list[dict],
     ) -> None:
@@ -181,8 +312,18 @@ class MemoryStore:
             stmt = select(Execution).order_by(Execution.created_at.desc()).limit(limit)
             return list((await s.execute(stmt)).scalars())
 
+    async def mark_running(self, execution_id: str) -> None:
+        """A resumed run is live again. Reset a terminal/interrupted status to
+        'running' so a fresh approval request can flip it to 'awaiting_approval'
+        and the dashboard shows the resumed run as paused, not interrupted."""
+        async with session_scope(self._sf) as s:
+            execution = await s.get(Execution, execution_id)
+            if execution is not None:
+                execution.status = "running"
+                execution.completed_at = None
+
     async def mark_interrupted(self, execution_id: str) -> None:
         async with session_scope(self._sf) as s:
             execution = await s.get(Execution, execution_id)
-            if execution and execution.status == "running":
+            if execution and execution.status in {"running", "awaiting_approval"}:
                 execution.status = "interrupted"

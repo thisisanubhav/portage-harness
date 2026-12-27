@@ -89,6 +89,11 @@ class ActionResult(BaseModel):
     duration_ms: int = 0
     url: str = ""
     screenshot_path: str | None = None
+    # True when the failure was specifically "the DOM resolver found no element"
+    # (not a timeout, not an HTTP error). The recovery engine reads this flag —
+    # rather than matching the error string — to decide whether to try the vision
+    # fallback, which only makes sense when DOM resolution itself came up empty.
+    resolution_failed: bool = False
 
 
 class Observation(BaseModel):

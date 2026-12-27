@@ -24,6 +24,7 @@ class Ticket:
     status: TicketStatus
     received_at: str
     draft_reply: str | None = None
+    sent_reply: str | None = None
 
 
 @dataclass
@@ -58,6 +59,10 @@ class ChaosConfig:
     # Injects a dismissable modal on inbox pages.
     popup: bool = False
     ticket_503_once: bool = False
+    # Draws the "Send reply" control on a <canvas> with no accessible name/role/
+    # text. Every DOM resolver tier returns 0 for it, so only the vision fallback
+    # can act on it. Off by default.
+    canvas_controls: bool = False
 
 
 @dataclass
@@ -81,6 +86,7 @@ class State:
                 "customers": len(self.customers),
                 "events": len(self.events),
                 "drafts": sum(1 for t in self.tickets.values() if t.draft_reply),
+                "sent": sum(1 for t in self.tickets.values() if t.sent_reply),
             },
         }
 
@@ -174,6 +180,19 @@ def save_draft(state: State, ticket_id: str, draft: str) -> Ticket:
         raise KeyError(ticket_id)
     state.tickets[ticket_id].draft_reply = draft
     return state.tickets[ticket_id]
+
+
+def send_reply(state: State, ticket_id: str, reply: str) -> Ticket:
+    """Consequential: the reply actually goes out. Marks the ticket replied and
+    records what was sent, so the oracle can distinguish 'drafted' from 'sent'.
+    This is the action the human-in-the-loop gate guards."""
+    if ticket_id not in state.tickets:
+        raise KeyError(ticket_id)
+    ticket = state.tickets[ticket_id]
+    ticket.sent_reply = reply
+    ticket.draft_reply = reply
+    ticket.status = "replied"
+    return ticket
 
 
 def create_event(

@@ -25,7 +25,18 @@ Being honest about what it doesn't do is part of the pitch.
 
 - **Verification is post-run.** The benchmark invokes the verifier after
   the runtime stops, including failed runs. It does not feed verification
-  evidence back to the agent during execution.
+  evidence back to the agent during execution. The human-in-the-loop
+  gate is the one place the harness pauses *mid-run*, and it fires on a
+  consequential action, not on verification. Pausing to let a human
+  confirm a *low-confidence completion* is planned, not shipped —
+  the verifier would have to move into the loop first.
+- **The human gate is in the runtime, but the CLI drives it, not a
+  running server.** The demo (`scripts/handoff_demo.py`) runs the agent
+  as its own process that shares the dashboard's SQLite; the dashboard
+  writes the decision and the agent's poll resumes. There is no API
+  endpoint that *launches* a run — executions are still started from the
+  CLI. A run with no store+recovery can't gate, and constructing one that
+  way raises.
 - **Recovery engine does not synthesize.** On a failure it retries the
   same action; the LLM gets to try a different approach on the next step.
   A bad LLM in a loop of *failing* actions is caught by loop detection,
@@ -43,9 +54,33 @@ Being honest about what it doesn't do is part of the pitch.
   signal. Confidence drops to `medium` when it disagrees with the
   deterministic verifier; the deterministic result always wins. On a
   model that hallucinates verification it would be loud but harmless.
-- **Semantic resolver weakness is logged, not corrected.** When `css`
-  wins, the dashboard shows red tier bars. Nothing automatically falls
-  back to vision or asks the LLM to try again with a different target.
+- **Semantic resolver weakness is logged; vision covers only total
+  failure.** When `css` wins, the dashboard shows red tier bars — a `css`
+  win still means the target *resolved*, so it does not trigger vision.
+  The vision fallback engages only when DOM resolution finds *nothing*
+  (a canvas control, an unnamed icon): it locates the target in a
+  screenshot and clicks by coordinate. Scope is deliberately narrow:
+  `Click` only (no typing into a vision-located field), named targets
+  only, and — the key limit — **benign actions only**. A consequential
+  control (Send, Pay, Delete…) is DOM-only and is never clicked by
+  vision; it fails honestly if the DOM can't resolve it, because a pixel
+  click on a nameless control has no trustworthy proof it is the approved
+  one. Vision does not scroll a below-the-fold target into view.
+- **A benign click mislocated onto a nameless consequential control is
+  only guarded by the model-read label.** If a named DOM control sits
+  under the located point, the harness verifies its real name via
+  `elementFromPoint`; a canvas control has no name to verify, so the sole
+  guard is that the model reports a non-consequential label. A model that
+  both mislocates *and* misreads the label could slip through. The chosen
+  mitigation is scope (benign-only) plus the effect check, not a
+  second model-checks-model pass.
+- **Vision accuracy is model-dependent.** The mechanism and every guard
+  are tested deterministically (`tests/test_vision.py`); coordinate
+  accuracy was confirmed end-to-end with Gemini (`gemini-3.8-flash`),
+  which located both canvas controls inside their true boxes on the mock.
+  That is one model on three mock pages, not a guarantee for every model
+  on every real page — like the verifier's model judge, the vision locator
+  is a clearly-labeled, model-quality-dependent signal.
 - **Resume replays the LLM, not the browser.** When an execution
   resumes, the browser is re-navigated to the checkpoint URL. Any
   in-flight typed-but-unsaved state is gone — which is correct, because
@@ -87,7 +122,13 @@ Being honest about what it doesn't do is part of the pitch.
 - **The policy engine's consequential-name markers are English
   substrings.** An agent on a non-English site would bypass them. A
   real policy for a real site would be a allowlist of specific accessible
-  names, not a fuzzy marker list.
+  names, not a fuzzy marker list. The human-in-the-loop gate inherits
+  this: it classifies an action as consequential from the target's
+  accessible *name*. A click supplied only as a raw `css` selector (no
+  name) is not classified, so it is not gated. There is no key-press /
+  Enter action in the schema, so form submits go through a named button,
+  which the gate does catch — but "every consequential action is gated"
+  holds only for named targets.
 
 ## Security caveats
 
@@ -110,7 +151,10 @@ that would bite first are:
 
 1. The semantic resolver's `role+name` tier would stop winning so
    dominantly — real pages have weaker accessibility markup. The `css`
-   escape-hatch share would rise, and you'd want a vision fallback.
+   escape-hatch share would rise. The vision fallback (shipped here as a
+   tested mechanism, not yet proven with a real model) is the answer when
+   resolution fails outright; you would point it at a real vision model
+   and measure its accuracy on your pages.
 2. The policy engine's consequential-name list would need per-site
    tuning. You'd curate `allow_hosts` and `consequential_name_markers`
    from a real inventory, not a hunch.
