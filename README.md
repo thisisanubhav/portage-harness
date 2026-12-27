@@ -68,7 +68,7 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | The agent pauses before a consequential action and sends only what a human approves; an approved send runs exactly once; a rejection blocks it and returns the human's note to the agent. | `tests/test_handoff.py` |
 | When the DOM resolver finds nothing, the vision fallback locates a *benign* target in a screenshot and clicks it; consequential controls are DOM-only; an off-target, mislabeled, consequential, or no-effect locate is refused, not clicked. | `tests/test_vision.py` |
 
-**121 tests. Run `uv run pytest`.**
+**127 tests. Run `uv run pytest`.**
 
 One claim deliberately *not* made: that a resumed run is guaranteed never to
 redo work. The harness restores the checkpoint and puts the prior actions in
@@ -148,13 +148,29 @@ It is deliberately narrow and guarded:
   provider for the agent loop and use Gemini's OpenAI-compatible endpoint for
   vision.
 
-**Status: proven with a real vision model.** Every guard is covered by
-`tests/test_vision.py` against canvas controls that no DOM tier can see. For
-coordinate *accuracy*, an end-to-end run against the canvas mock with Gemini
-(`gemini-3.8-flash`, via its OpenAI-compatible endpoint) located both the
-`Save draft` and `Send reply` canvases **inside their true bounding boxes** and
-told them apart (0.95–0.99 confidence). A call that dropped on the wire degraded
-to "not found" — the intended fail-safe, no crash, no stray click.
+**Status: proven end to end with a real vision model.** Every guard is covered
+by `tests/test_vision.py` against canvas controls that no DOM tier can see. The
+full path — model drives the loop, DOM resolution misses, the vision model
+locates the control, the click lands, the oracle confirms the mutation — runs
+as a benchmark A/B. `t10_draft_on_canvas` draws the `Save draft` / `Send reply`
+controls on `<canvas>` elements with no role, name or text, so only vision can
+click Save. Same Groq loop (`qwen/qwen3.8-27b`) + Gemini vision
+(`gemini-3.8-flash`), vision toggled:
+
+| | Vision **on** | Vision **off** |
+| --- | --- | --- |
+| Outcome | done + oracle + verified | never saved (ran to `max_seconds`) |
+| Steps | 4 | 28 |
+| `Save draft` | Gemini clicked after DOM missed twice | DOM exhausted every tier, 0 matches |
+| Accidental send | none | none |
+
+The gap is exactly the vision tier, and the benign-only design held — the
+consequential `Send reply` canvas was never clicked in either arm. Earlier, a
+standalone coordinate check located both canvases **inside their true bounding
+boxes** and told them apart (0.95–0.99 confidence). A call that dropped on the
+wire degraded to "not found" — the intended fail-safe, no crash, no stray
+click. Reproduce with `--tasks t10_draft_on_canvas` (it is opt-in, outside the
+default sweep: a scripted run forces `locator=None`).
 
 ## Scripted benchmarks
 
