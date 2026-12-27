@@ -465,6 +465,10 @@ def _write_results(
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "provider": settings.portage_provider,
         "model": model,
+        # Record the vision setup so an on/off pair of result files is
+        # distinguishable (otherwise identical-looking runs).
+        "vision_enabled": settings.portage_vision_enabled,
+        "vision_model": settings.portage_vision_model if settings.portage_vision_enabled else "",
         "trials": args.trials,
         "aggregates": [asdict(a) for a in aggs],
         "trials_detail": [asdict(r) for r in rows],
