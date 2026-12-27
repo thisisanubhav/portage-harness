@@ -146,6 +146,18 @@ checks the event date or time. See `docs/limitations.md`.
   button's CSS id/class are renamed, its accessible name is not.
   The two drivers use the same browser actions. Its control lives in
   `tests/test_executor.py::test_css_target_breaks_under_drift`.
+- `t10_draft_on_canvas` — t01 with `canvas_controls` on: the Save/Send
+  buttons are drawn on `<canvas>` elements with no role, name or text, so
+  every DOM resolver tier returns 0 and only the vision fallback can click
+  `Save draft`. Exercises the vision tier end to end. The oracle also asserts
+  **nothing was sent** (the consequential canvas must never be clicked by the
+  benign-only vision path). **Opt-in, not in the default sweep** — a
+  `--provider scripted` run forces `locator=None` and has no driver for it, so
+  it would never pass there. Run it explicitly:
+  `--provider groq --tasks t10_draft_on_canvas`, with vision configured
+  (`PORTAGE_VISION_ENABLED`, `PORTAGE_VISION_MODEL`). With vision off the same
+  model exhausts every DOM strategy and never saves; with vision on it saves in
+  a handful of steps.
 
 ### Chaos must travel on the Task, not via curl
 
