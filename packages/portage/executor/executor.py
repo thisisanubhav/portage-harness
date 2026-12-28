@@ -244,7 +244,15 @@ class BrowserExecutor:
                 target=getattr(action, "target", None), resolution_failed=True,
             )
         except PWTimeoutError as e:
-            return self._err(action.kind, f"timeout: {e}", self._ms(t0), target=getattr(action, "target", None))
+            # A click/type that timed out may have already fired on the server
+            # (the click dispatched, the response never arrived). Flag it so the
+            # recovery engine does not blind-retry a possibly-landed write. A
+            # navigate is an idempotent GET, so it carries no such risk.
+            return self._err(
+                action.kind, f"timeout: {e}", self._ms(t0),
+                target=getattr(action, "target", None),
+                effect_unknown=isinstance(action, (Click, Type)),
+            )
         except Exception as e:
             return self._err(action.kind, f"{type(e).__name__}: {e}", self._ms(t0), target=getattr(action, "target", None))
 
@@ -275,12 +283,12 @@ class BrowserExecutor:
 
     def _err(
         self, kind: str, msg: str, duration_ms: int, target=None,
-        resolution_failed: bool = False,
+        resolution_failed: bool = False, effect_unknown: bool = False,
     ) -> ActionResult:
         return ActionResult(
             ok=False, kind=kind, error=msg, duration_ms=duration_ms,
             url=self.page.url if self._page else "", target=target,
-            resolution_failed=resolution_failed,
+            resolution_failed=resolution_failed, effect_unknown=effect_unknown,
         )
 
     def _ms(self, t0: float) -> int:

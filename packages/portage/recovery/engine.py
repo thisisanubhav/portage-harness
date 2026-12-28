@@ -172,6 +172,24 @@ class RecoveryEngine:
                         recovered=True,
                     ))
                 return result
+            if result.effect_unknown:
+                # The click/type resolved but timed out: it may have already
+                # landed on the server. Blind-retrying could duplicate a
+                # non-idempotent write (e.g. creating a calendar event), so stop
+                # and hand the agent an explicit "verify before repeating" rather
+                # than a bare failure it will try again. True exactly-once needs
+                # an idempotency key the server honors; the harness can only
+                # refuse to make the duplicate itself.
+                self._record_outcome(sig, ok=False)
+                self.events.append(RecoveryEvent(
+                    step_index, "retry",
+                    f"outcome unknown ({result.error}); not retrying — the action "
+                    f"may have taken effect, so verify the page before repeating it",
+                ))
+                return result.model_copy(update={"error": (
+                    f"{result.error} — the action may have taken effect; verify the "
+                    f"page state before repeating it (not retried, to avoid a duplicate)"
+                )})
             if attempts > self.config.max_retries_per_step:
                 # DOM retries are exhausted. If the failure was specifically "no
                 # element matched", the semantic path is broken for this target —

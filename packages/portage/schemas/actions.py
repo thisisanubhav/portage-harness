@@ -94,6 +94,13 @@ class ActionResult(BaseModel):
     # rather than matching the error string — to decide whether to try the vision
     # fallback, which only makes sense when DOM resolution itself came up empty.
     resolution_failed: bool = False
+    # True when a click/type RESOLVED but then timed out, so the action may have
+    # taken effect on the server even though the browser never saw the response.
+    # Re-issuing it could duplicate a non-idempotent write, so the recovery engine
+    # does NOT retry an effect_unknown failure — it stops and tells the agent to
+    # verify the page before repeating. (A GET / resolution failure carries no such
+    # risk and stays retryable.)
+    effect_unknown: bool = False
 
 
 class Observation(BaseModel):
