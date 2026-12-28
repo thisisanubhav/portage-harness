@@ -50,6 +50,15 @@ def _fail(action, msg="boom"):
     return ActionResult(ok=False, kind=action.kind, error=msg, url="http://x")
 
 
+def _timed_out(action, msg="timeout: exceeded"):
+    """A click/type that resolved but timed out — the write may have landed."""
+    from portage.schemas.actions import ActionResult
+
+    return ActionResult(
+        ok=False, kind=action.kind, error=msg, url="http://x", effect_unknown=True,
+    )
+
+
 @pytest.mark.asyncio
 async def test_recovery_passthrough_when_action_succeeds() -> None:
     action = Click(target=Target(role="button", name="Save"))
@@ -72,6 +81,40 @@ async def test_recovery_retries_on_transient_fail() -> None:
     assert r.ok
     assert len(ex.call_log) == 2
     assert any(e.kind == "retry" and "recovered" in e.detail for e in engine.events)
+
+
+@pytest.mark.asyncio
+async def test_effect_unknown_timeout_is_not_retried() -> None:
+    """A click that resolved but timed out may have already committed the write.
+    The engine must NOT re-issue it (that would duplicate a non-idempotent
+    action); it stops after one attempt and tells the agent to verify."""
+    action = Click(target=Target(role="button", name="Create event"))
+    # Script a second success to prove the engine never asks for it.
+    ex = _FakeExecutor(results=[_timed_out(action), _ok(action)])
+    engine = RecoveryEngine(
+        ex, RecoveryConfig(max_retries_per_step=2, initial_backoff_ms=1, policy=PolicyConfig()),
+    )
+    r = await engine.execute(action, step_index=0)
+    assert not r.ok
+    # One attempt only — no blind retry of a possibly-landed write.
+    assert len(ex.call_log) == 1
+    # The agent is told to verify rather than handed a bare failure.
+    assert "verify" in (r.error or "")
+    assert any(e.kind == "retry" and "outcome unknown" in e.detail for e in engine.events)
+
+
+@pytest.mark.asyncio
+async def test_resolution_failure_without_effect_still_retries() -> None:
+    """A plain (non-timeout) failure carries no write risk and stays retryable,
+    so the effect_unknown short-circuit must not swallow ordinary retries."""
+    action = Click(target=Target(role="button", name="Save"))
+    ex = _FakeExecutor(results=[_fail(action, "transient"), _ok(action)])
+    engine = RecoveryEngine(
+        ex, RecoveryConfig(max_retries_per_step=2, initial_backoff_ms=1, policy=PolicyConfig()),
+    )
+    r = await engine.execute(action, step_index=0)
+    assert r.ok
+    assert len(ex.call_log) == 2
 
 
 @pytest.mark.asyncio

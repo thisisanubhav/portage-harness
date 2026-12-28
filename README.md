@@ -63,8 +63,9 @@ Not marketing. Each one has a corresponding test under `tests/`.
 | The full cross-app demo (3 apps × 3 tickets) survives mid-run chaos. | `tests/test_demo_scenario.py::test_demo_survives_mid_run_selector_drift` |
 | The agent pauses before a consequential action and sends only what a human approves; an approved send runs exactly once; a rejection blocks it and returns the human's note to the agent. | `tests/test_handoff.py` |
 | When the DOM resolver finds nothing, the vision fallback locates a *benign* target in a screenshot and clicks it; consequential controls are DOM-only; an off-target, mislabeled, consequential, or no-effect locate is refused, not clicked. | `tests/test_vision.py` |
+| A click/type that resolved but *timed out* is not blind-retried — the write may already have landed, so the agent is told to verify before repeating, rather than risk a duplicate. | `tests/test_recovery.py::test_effect_unknown_timeout_is_not_retried` |
 
-**127 tests. Run `uv run pytest`.** One claim deliberately *not* made: that a
+**129 tests. Run `uv run pytest`.** One claim deliberately *not* made: that a
 resumed run never redoes work. The harness marks prior actions "already
 happened — do not repeat"; whether a model heeds that is a model property. The
 test asserts the mechanism, not the model.
