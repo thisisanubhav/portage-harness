@@ -174,3 +174,35 @@ async def test_api_decision_validation_and_404(seeded_api) -> None:
     assert mismatched.status_code == 404
     missing = seeded_api.post("/api/executions/exec_03/approvals/999999", json={"decision": "approve"})
     assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_api_surfaces_low_confidence_completion_kind(tmp_path, monkeypatch) -> None:
+    """A low-confidence completion request reaches the dashboard with its own
+    kind, so the UI can show completion-review copy instead of consequential-
+    action copy."""
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'lc.db'}")
+    await init_db(engine)
+    sf = make_sessionmaker(engine)
+    store = MemoryStore(sf)
+    await store.start_execution(
+        execution_id="exec_lc", task_id="t_lc", instruction="finish it",
+        goals=[], start_url="http://x/", provider="scripted", model="scripted",
+    )
+    await store.create_approval(
+        execution_id="exec_lc", step_index=2, action_kind="done",
+        action_json=json.dumps({"kind": "done", "summary": "all set"}),
+        target_label="completion",
+        reason="completion could not be verified automatically",
+        url="http://x/inbox/tkt_02", snapshot="Agent reported done: all set",
+        kind="low_confidence_completion",
+    )
+    monkeypatch.setattr(api_deps, "_sf", sf)
+    try:
+        client = TestClient(app)
+        pending = client.get("/api/approvals").json()["approvals"]
+        assert len(pending) == 1
+        assert pending[0]["kind"] == "low_confidence_completion"
+        assert pending[0]["action_kind"] == "done"
+    finally:
+        await engine.dispose()
