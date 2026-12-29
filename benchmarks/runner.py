@@ -23,6 +23,8 @@ Measures (per task, per mode, across trials):
 - verifier_catches_false_completion
                       verifier ran AND said no AND oracle agreed.
 - recovery_rate       a retry recovered AND done AND oracle passed
+- done_rejections     premature 'done' claims sent back mid-run (verify_on_done).
+                      Non-zero only on a task that opts in, in the harness arm.
 - duplicate_actions   total count of repeated successful action signatures
 - avg_duration_ms, avg_input_tokens, avg_output_tokens, avg_steps
 
@@ -114,6 +116,9 @@ class TrialResult:
     oracle_passed: bool
     recovery_fired: bool
     duplicate_actions: int
+    # Times a premature `Done` was sent back mid-run (verify_on_done rejected the
+    # claim). 0 unless the task opts into verify_on_done AND the harness arm runs.
+    done_rejections: int
     steps: int
     input_tokens: int
     output_tokens: int
@@ -159,7 +164,13 @@ async def _run_trial(
             )
         runtime = AgentRuntime(
             provider=provider, executor=ex,
-            config=RuntimeConfig(max_steps=40),
+            # Map the task's opt-in onto the harness arm only: the baseline must
+            # stay a true no-verification control. Gated on verifier_enabled (not
+            # the mode string) so the two always move together.
+            config=RuntimeConfig(
+                max_steps=40,
+                verify_on_done=(verifier_enabled and task.verify_on_done),
+            ),
             recovery=recovery,
             store=store,
             mode=mode,
@@ -228,6 +239,7 @@ async def _run_trial(
         oracle_passed=oracle_passed,
         recovery_fired=bool(recovery and recovery.events),
         duplicate_actions=dup,
+        done_rejections=record.done_rejections,
         steps=len(record.steps),
         input_tokens=record.input_tokens,
         output_tokens=record.output_tokens,
@@ -275,6 +287,10 @@ class ModeAggregate:
     verifier_catches_false_completion: float
     recovery_rate: float
     duplicate_actions_total: int
+    # Total premature `Done` claims sent back mid-run across trials. Non-zero
+    # only in the harness arm of a verify_on_done task — the mid-run catch that
+    # the "caught" column can't show, because the claim was fixed, not failed.
+    done_rejections_total: int
     avg_steps: float
     avg_input_tokens: float
     avg_output_tokens: float
@@ -321,6 +337,7 @@ def _aggregate(results: list[TrialResult]) -> ModeAggregate:
             for e in r.recovery_events
         )),
         duplicate_actions_total=sum(r.duplicate_actions for r in scored),
+        done_rejections_total=sum(r.done_rejections for r in scored),
         avg_steps=avg(lambda r: r.steps),
         avg_input_tokens=avg(lambda r: r.input_tokens),
         avg_output_tokens=avg(lambda r: r.output_tokens),
@@ -420,7 +437,7 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
     print(
         f"{'task':<30}{'mode':<10}"
         f"{'n':>3}{'done':>6}{'oracle':>8}{'verif':>7}"
-        f"{'confirm':>8}{'false':>7}{'caught':>8}{'steps':>7}{'ms':>7}"
+        f"{'confirm':>8}{'false':>7}{'caught':>8}{'rej':>5}{'steps':>7}{'ms':>7}"
     )
     for a in aggs:
         # Baseline never runs the verifier; print "—" rather than a misleading 0%.
@@ -430,7 +447,7 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
             f"{a.task_id:<30}{a.mode:<10}"
             f"{a.scored_trials:>3}{a.completion_rate:>6.0%}{a.oracle_rate:>8.0%}{verif}"
             f"{a.confirmed_success_rate:>8.0%}{a.false_completion_rate:>7.0%}"
-            f"{caught}"
+            f"{caught}{a.done_rejections_total:>5}"
             f"{a.avg_steps:>7.1f}{a.avg_duration_ms:>7.0f}"
         )
         if a.infra_errors:
@@ -445,6 +462,9 @@ def _print_summary(aggs: list[ModeAggregate]) -> None:
         "confirm = done AND oracle. The honest success rate.\n"
         "false   = done AND NOT oracle. Claimed success it did not earn.\n"
         "caught  = done AND verifier RAN, said no, and the oracle agreed. '—' = never ran.\n"
+        "rej     = premature 'done' claims sent back mid-run (verify_on_done). A\n"
+        "          self-corrected run reads 0 under 'caught' — the lie was fixed, not\n"
+        "          failed — so this column is where that catch shows up.\n"
         "n       = trials scored. Trials that died on provider infra are dropped\n"
         "          from n (and flagged under the row), not counted as failures.\n"
         "\nSCRIPTED provider only: baseline and harness run identical action\n"

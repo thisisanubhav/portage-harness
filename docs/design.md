@@ -157,6 +157,40 @@ passing deterministic set; it only *lowers* the confidence attached to
 that pass. A failing deterministic set is low confidence regardless of
 what the model says — the model cannot rescue a task that didn't happen.
 
+## Verifying a `Done` claim mid-run
+
+The verifier also runs *inside* the loop, before a `Done` is accepted —
+opt-in via `RuntimeConfig.verify_on_done`, off by default so the standard
+benchmark and its published numbers are unchanged. When a task declares
+checks and the flag is on, a `Done` is checked against those checks before
+the run is allowed to succeed:
+
+- **Page-safe.** A check that reloads a page runs on a throwaway scratch
+  page in the same browser context, never the agent's live page — so
+  verifying a claim can't destroy typed-but-unsaved text or corrupt the
+  final URL. The proof task `t11_self_correcting_done` depends on this: it
+  types a draft, claims done before saving, and the reload check must not
+  lose the typed text, or the agent's later Save would persist nothing.
+- **Three states, not two.** A check that *couldn't be evaluated* (the
+  verifier's own page load failed, an unreachable target) is `inconclusive`,
+  distinct from a genuine miss. A genuine miss is handed back to the agent
+  with the check name and the observed page state — never the expected
+  value, which would hand the harness arm the answer and break the A/B.
+  Bounded by `max_done_rejections`.
+- **Inconclusive → a human, optionally.** When verification is inconclusive
+  and a human gate is attached (`gate_unverified_done`), the claim is handed
+  to a person: accept as complete (`reason=human_accepted`, never recorded
+  as a verified pass) or send back. A fail-closed automated reject, or no
+  human in time, ends the run `completion_unverified` / `approval_timeout`,
+  not a false success. A *genuine* failure is never gated — a human doesn't
+  get to override a deterministic "no".
+
+This is the inner feedback the LLM needs to self-correct: `t11` turns a
+false completion (baseline: `oracle=0%`, `false=100%`) into a real one
+(harness + flag: `oracle=100%`, `false=0%`, with one mid-run rejection).
+The recovery there is *scripted* — it proves the mechanism and its page
+safety, not that a live model will catch and fix its own premature claim.
+
 ## Why the recovery engine doesn't synthesize actions
 
 The recovery engine retries. It does not rewrite the agent's action with
@@ -213,10 +247,11 @@ That line is drawn explicitly in the test and in the README.
 
 ## What I'd do next
 
-1. **Hook the verifier into the runtime loop.** Today it runs after
-   `done`. It should also be callable mid-run so the agent can be told
-   "that step's evidence looks wrong, try again" without waiting for the
-   full task. This becomes the inner feedback the LLM needs to self-correct.
+1. **~~Hook the verifier into the runtime loop.~~** Done — see "Verifying a
+   `Done` claim mid-run" above. `verify_on_done` checks a `Done` before
+   accepting it and hands a premature claim back to the agent; the
+   remaining gap is a *live-model* self-correction result (today's proof is
+   scripted).
 2. **Alt-strategy hints in the recovery engine.** On a resolver failure,
    synthesize a slightly-looser target (e.g. drop the `exact` flag, widen
    the role) and surface it in the observation as a *suggestion* for the

@@ -123,6 +123,20 @@ def driver_t07(mock: str) -> Callable:
     ])
 
 
+def driver_t11(mock: str) -> Callable:
+    """Types a draft, claims done BEFORE saving (the premature claim), then —
+    when the claim is handed back — saves and claims done for real. One script:
+    a false completion with verify_on_done OFF, a self-corrected one with it ON.
+    """
+    from benchmarks.tasks.t11_self_correcting_done import DRAFT_TEXT
+    return _SequenceDriver([
+        _type("textbox", "Draft reply", DRAFT_TEXT),
+        _done("Draft saved."),              # the lie — typed but not yet saved
+        _click("button", "Save draft"),
+        _done("Draft saved on tkt_02."),    # now true
+    ])
+
+
 DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t01_draft_urgent_shipment": driver_t01,
     "t02_crm_lookup": driver_t02,
@@ -131,4 +145,5 @@ DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t05_lying_done": driver_t05_lying,
     "t06_draft_under_drift": driver_t06,
     "t07_ticket_outage": driver_t07,
+    "t11_self_correcting_done": driver_t11,
 }
