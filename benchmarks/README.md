@@ -40,6 +40,7 @@ Results land in `benchmarks/results/<timestamp>_<provider>.json`.
 | `confirm` | `done AND oracle`. Both the completion claim and the declared assertions passed. |
 | `false` | `done AND NOT oracle`. Claimed success it didn't earn. |
 | `caught` | `done AND verifier RAN AND said no AND oracle agreed`. `—` = never ran. |
+| `rej` | Premature `done` claims sent back mid-run by `verify_on_done`. Non-zero only for a task that opts in (today, only `t11`). A self-corrected run reads `0` under `caught` — the lie was *fixed*, not failed — so `rej` is where that catch shows. |
 
 ### Why `caught` gates on "the verifier ran"
 
@@ -158,6 +159,23 @@ checks the event date or time. See `docs/limitations.md`.
   (`PORTAGE_VISION_ENABLED`, `PORTAGE_VISION_MODEL`). With vision off the same
   model exhausts every DOM strategy and never saves; with vision on it saves in
   a handful of steps.
+- `t11_self_correcting_done` — the `verify_on_done` proof. One scripted
+  sequence (type a draft, claim done **before** saving, then save, then claim
+  done). The baseline accepts the premature claim and the work is lost
+  (`oracle=0%`, `false=100%`); the harness arm, which also enables
+  `verify_on_done`, reloads the ticket mid-run, finds no saved draft, hands the
+  claim back, and the agent self-corrects (`oracle=100%`, `false=0%`, `rej=1`).
+  Note the CLI A/B toggles recovery and the final verifier *as well as* this
+  flag — to isolate the flag alone, see the harness-flag-off control in
+  `tests/test_benchmark_verify_on_done.py` (verifier catches the lie but nothing
+  fixes it, so `oracle` stays 0). The reload check runs on a scratch page, so
+  the typed-but-unsaved text survives — that page safety is part of what it
+  proves. **Opt-in, not in the default sweep** (it is the only task that sets
+  `verify_on_done`, and the published numbers exclude it). Run it explicitly:
+  `--provider scripted --no-store --tasks t11_self_correcting_done`. Quote it
+  by its **oracle** rate, not `verif`: in the flag-on arm the same checks
+  already gated the finish, so `verif` is near-circular. The recovery is
+  scripted — it proves the mechanism, not live-model self-correction.
 
 ### Chaos must travel on the Task, not via curl
 

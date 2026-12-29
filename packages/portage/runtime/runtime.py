@@ -102,6 +102,10 @@ class ExecutionRecord:
     duration_ms: int = 0
     tier_counts: dict[str, int] = field(default_factory=dict)
     resumed_from_step: int | None = None
+    # How many times a `Done` was rejected mid-run (verifier said the claim was
+    # premature, or a human sent it back). Counts only genuine send-backs, never
+    # an inconclusive or timeout ending. The benchmark reports this.
+    done_rejections: int = 0
 
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -722,6 +726,7 @@ class AgentRuntime:
 
         record.duration_ms = int((time.monotonic() - t0) * 1000)
         record.tier_counts = self.executor.tier_counts
+        record.done_rejections = done_rejections
         # Vision-locate calls spend tokens too; count them in the run's totals.
         if self.recovery is not None:
             record.input_tokens += self.recovery.vision_input_tokens

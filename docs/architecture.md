@@ -45,7 +45,8 @@ the dashboard and seed the step-level prompt.
 reason → act → verify. Budgets are deterministic (`max_steps`, `max_tokens`,
 `max_seconds`). Parsing of the LLM's action tolerates code fences and
 surrounding prose but never invents fields. A `done` action is a claim —
-verification happens separately.
+verified separately: after the run by default, or mid-run before the claim
+is accepted when `verify_on_done` is on (opt-in).
 
 **Browser Executor** (`packages/portage/executor/`). Primitive actions over
 Playwright: navigate, click, type, extract, wait, screenshot. Targets are
@@ -73,7 +74,9 @@ The engine does NOT synthesize new actions; alt-strategy is the LLM's job.
 
 **Verifier** (`packages/portage/verifier/`). Deterministic by default:
 per-task `DomCheck` / `UrlCheck` / `TextPresentCheck` assertions declared
-on the Task, run against the live browser after the agent says done.
+on the Task, run against the live browser after the agent says done — or,
+opt-in via `verify_on_done`, before the claim is accepted, with any reload
+on a scratch page so the agent's live page is untouched.
 Optional model judge for a weaker secondary signal. Confidence is `high`
 only when both agree; `medium` when deterministic passes alone; `low`
 when deterministic fails.
