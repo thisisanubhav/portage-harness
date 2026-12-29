@@ -206,3 +206,41 @@ async def test_api_surfaces_low_confidence_completion_kind(tmp_path, monkeypatch
         assert pending[0]["action_kind"] == "done"
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_api_reports_verifier_ran_so_unchecked_never_reads_as_failed(seeded_api) -> None:
+    """A verification record with no checks must not look like a failed check.
+
+    `verified` is False both when checks ran and failed and when nothing was
+    ever evaluated. The dashboard decides "the checks disagreed" from this
+    field, so the API has to disambiguate; conflating the two is the mistake
+    the benchmark runner warns about at the top of its module docstring.
+    """
+    store = MemoryStore(api_deps._sf)
+
+    # A record the verifier genuinely evaluated, and which genuinely failed.
+    await store.save_evidence(
+        "exec_01",
+        verification={"passed": False, "checks": [
+            {"kind": "dom", "name": "draft", "ok": False, "detail": "value=''"},
+        ]},
+        recovery=[],
+    )
+    # A record that exists but evaluated nothing (a task declaring no checks).
+    await store.save_evidence(
+        "exec_02", verification={"passed": False, "checks": []}, recovery=[],
+    )
+
+    rows = {e["id"]: e for e in seeded_api.get("/api/executions").json()["executions"]}
+
+    assert rows["exec_01"]["verified"] is False
+    assert rows["exec_01"]["verifier_ran"] is True
+
+    # Same `verified`, but nothing was checked - the caller must be able to tell.
+    assert rows["exec_02"]["verified"] is False
+    assert rows["exec_02"]["verifier_ran"] is False
+
+    # And an execution with no verification record at all.
+    assert rows["exec_03"]["verified"] is None
+    assert rows["exec_03"]["verifier_ran"] is False
