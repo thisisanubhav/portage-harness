@@ -28,6 +28,20 @@ class Evidence:
     name: str
     ok: bool
     detail: str
+    # The page state actually seen. Safe to show the agent on a mid-run rejection
+    # (it is what the page shows, never the task's expected answer). `detail` may
+    # contain the expected value and must NOT be fed back to the agent.
+    observed: str = ""
+    # The check could not be evaluated (its own navigation/read errored), which is
+    # NOT the same as a real end-state miss. A transient 503 on the verifier's page
+    # load must not read as "the agent failed". A resolution failure stays a real
+    # failure (the element genuinely isn't there).
+    inconclusive: bool = False
+    # The observed value came from a fresh page load (the check navigated), so it
+    # reflects persisted state, which can differ from what the agent sees on its
+    # live page (e.g. typed-but-unsaved text). The rejection feedback says so, so
+    # "not present" doesn't contradict text the agent can still see.
+    from_reload: bool = False
 
 
 @dataclass
@@ -48,6 +62,22 @@ class VerificationResult:
     @property
     def deterministic_ran(self) -> bool:
         return self.deterministic_checks_run > 0
+
+    @property
+    def inconclusive_only(self) -> bool:
+        """Deterministic checks ran, none made it a pass, and every non-passing
+        one was inconclusive (couldn't be evaluated) rather than a real miss.
+
+        The runtime uses this to tell "we couldn't check the completion" apart
+        from "the completion is genuinely incomplete": the first must not be fed
+        back to the agent as a failure to fix."""
+        if self.deterministic_passed or self.deterministic_checks_run == 0:
+            return False
+        return all(
+            e.inconclusive
+            for e in self.evidence
+            if e.kind != "model" and not e.ok
+        )
 
     def summary(self) -> str:
         if not self.deterministic_ran:
@@ -70,6 +100,7 @@ async def verify(
     model_provider: Provider | None = None,
     instruction: str = "",
     verifier_hints: list[str] | None = None,
+    page_safe: bool = False,
 ) -> VerificationResult:
     """Run every deterministic check; then, if a provider is given, ask the
     model for a corroborating pass/fail from the final page state.
@@ -77,13 +108,14 @@ async def verify(
     Deterministic result is primary. Model result is informational — it raises
     confidence when it agrees and lowers it when it disagrees, but a passing
     deterministic set already passes the verification.
+
+    `page_safe` is for mid-run verification on a live agent page: any check that
+    navigates runs on a throwaway page in the same browser context instead of the
+    agent's page, so a `Done` that gets rejected leaves the agent's typed-but-
+    unsaved text and URL untouched. The end-of-task benchmark call leaves it off.
     """
     t0 = time.monotonic()
-    evidence: list[Evidence] = []
-
-    for check in checks:
-        ev = await _run_one(executor, check)
-        evidence.append(ev)
+    evidence = await _run_checks(executor, checks, page_safe=page_safe)
 
     checks_run = len(evidence)
     # A task that declared no checks has NOT passed and has NOT failed. We
@@ -131,28 +163,92 @@ async def verify(
     )
 
 
-async def _run_one(executor: BrowserExecutor, check: VerifierCheck) -> Evidence:
+async def _run_checks(
+    executor: BrowserExecutor, checks: list[VerifierCheck], *, page_safe: bool,
+) -> list[Evidence]:
+    """Run checks in order. In `page_safe` mode, the checks up to the first one
+    that navigates run on the live page; that one and everything after it run on a
+    throwaway page in the same context, so the agent's live page is never driven
+    by a verification. Order is preserved because later checks may depend on where
+    an earlier `navigate_to` landed."""
+    if not page_safe:
+        # End-of-task benchmark path: one attempt per check, no retry, no scratch
+        # page — exactly as before this feature existed.
+        return [await _run_one(executor, c, retry_nav=False) for c in checks]
+
+    split = next((i for i, c in enumerate(checks) if c.navigate_to), len(checks))
+    evidence = [await _run_one(executor, c, retry_nav=True) for c in checks[:split]]
+    if split < len(checks):
+        async with executor.scratch_page():
+            # Once a verification navigation fails, every later check that does not
+            # navigate itself would run against the blank/error scratch page and
+            # fail as a *real* miss — which would reject a correct Done. Mark those
+            # inconclusive until another navigate_to lands the scratch page somewhere
+            # readable again.
+            scratch_ready = True
+            for c in checks[split:]:
+                if c.navigate_to:
+                    ev = await _run_one(executor, c, retry_nav=True)
+                    scratch_ready = not ev.inconclusive
+                    evidence.append(ev)
+                elif not scratch_ready:
+                    evidence.append(Evidence(
+                        c.kind, c.name, False,
+                        "skipped: an earlier verification navigation failed",
+                        inconclusive=True,
+                    ))
+                else:
+                    evidence.append(await _run_one(executor, c, retry_nav=True))
+    return evidence
+
+
+async def _run_one(
+    executor: BrowserExecutor, check: VerifierCheck, *, retry_nav: bool = False,
+) -> Evidence:
     try:
         if check.navigate_to:
+            # Verification navigation is a read. In the mid-run (page_safe) path one
+            # retry absorbs a transient failure (a 503 on the verifier's own page
+            # load) so it is reported as inconclusive, not as the agent failing. The
+            # end-of-task path does NOT retry — its behaviour is unchanged.
             result = await executor.step(Navigate(url=check.navigate_to))
+            if not result.ok and retry_nav:
+                result = await executor.step(Navigate(url=check.navigate_to))
             if not result.ok:
-                return Evidence(check.kind, check.name, False, f"navigation failed: {result.error}")
+                return Evidence(
+                    check.kind, check.name, False,
+                    f"navigation failed: {result.error}", inconclusive=True,
+                )
         match check:
             case DomCheck():
-                return await _check_dom(executor, check)
+                ev = await _check_dom(executor, check)
             case UrlCheck():
-                return _check_url(executor, check)
+                ev = _check_url(executor, check)
             case TextPresentCheck():
-                return await _check_text_present(executor, check)
+                ev = await _check_text_present(executor, check)
             case _:
                 return Evidence(kind="dom", name=check.name, ok=False, detail="unknown check kind")
+        if check.navigate_to:
+            ev.from_reload = True
+        return ev
     except ResolutionFailure as e:
+        # The element genuinely isn't on the page — a real miss, not inconclusive.
         return Evidence(kind="dom", name=check.name, ok=False, detail=f"resolve: {e}")
     except Exception as e:
         return Evidence(
             kind=getattr(check, "kind", "dom"),
             name=check.name, ok=False, detail=f"{type(e).__name__}: {e}",
+            inconclusive=True,
         )
+
+
+def _observed(actual: str) -> str:
+    """A short, agent-safe rendering of the page state a check saw. This is the
+    live page's own content, never the task's expected value, so it is safe to
+    feed back on a mid-run rejection. (text_present checks set no `observed`: the
+    expected substring is the answer, so those feed back the check name alone.)"""
+    actual = (actual or "").strip()
+    return actual[:160]
 
 
 async def _check_dom(executor: BrowserExecutor, check: DomCheck) -> Evidence:
@@ -169,13 +265,13 @@ async def _check_dom(executor: BrowserExecutor, check: DomCheck) -> Evidence:
     else:
         actual = ""
     ok, detail = apply_predicate(actual, check.predicate, check.expected)
-    return Evidence(kind="dom", name=check.name, ok=ok, detail=detail)
+    return Evidence(kind="dom", name=check.name, ok=ok, detail=detail, observed=_observed(actual))
 
 
 def _check_url(executor: BrowserExecutor, check: UrlCheck) -> Evidence:
     actual = executor.page.url
     ok, detail = apply_predicate(actual, check.predicate, check.expected)
-    return Evidence(kind="url", name=check.name, ok=ok, detail=detail)
+    return Evidence(kind="url", name=check.name, ok=ok, detail=detail, observed=_observed(actual))
 
 
 async def _check_text_present(executor: BrowserExecutor, check: TextPresentCheck) -> Evidence:

@@ -56,6 +56,13 @@ class RuntimeConfig(BaseModel):
     # written through; a checkpoint is saved after every successful step so
     # a run can be resumed from the last known-good page.
     checkpoint_every_step: bool = True
+    # Mid-run verification. When on, a `Done` claim is checked against the task's
+    # deterministic verifier_checks before being accepted: a claim the page does
+    # not yet satisfy is handed back to the agent to fix, up to max_done_rejections
+    # times, instead of ending the run as a (false) success. Off by default so
+    # existing runs and scripted benchmarks are unchanged.
+    verify_on_done: bool = False
+    max_done_rejections: int = 3
 
 
 @dataclass
@@ -78,7 +85,7 @@ class ExecutionRecord:
     instruction: str
     goals: list[str]
     success: bool
-    reason: str  # done|max_steps|max_tokens|max_seconds|approval_timeout|provider_error|fatal
+    reason: str  # done|max_steps|max_tokens|max_seconds|approval_timeout|completion_unverified|provider_error|fatal
     summary: str
     steps: list[StepRecord] = field(default_factory=list)
     input_tokens: int = 0
@@ -168,6 +175,49 @@ def _short_result(r: ActionResult | None) -> str:
             return f"ok{extra} data={data_str[:80]!r}"
         return f"ok{extra} @ {r.url}"
     return f"FAIL {r.error}"
+
+
+def _done_real_failures(verdict) -> list:
+    """Deterministic checks a `Done` claim genuinely missed — excludes the model
+    judge and inconclusive (couldn't-evaluate) checks."""
+    return [
+        e for e in verdict.evidence
+        if e.kind != "model" and not e.ok and not e.inconclusive
+    ]
+
+
+def _done_feedback(verdict) -> str:
+    """The message handed back to the agent when its `Done` is rejected.
+
+    Deliberately carries only each failing check's NAME and the page state
+    OBSERVED — never the task's expected value, which lives in the evidence
+    `detail` and would hand the harness arm the answer (breaking the A/B). It also
+    tells the agent to look before redoing a write, so a rejected `Done` doesn't
+    cause the duplicate the timed-out-write guard is there to prevent.
+
+    Note for task authors: the check NAME is surfaced to the agent here, so a task
+    that enables verify_on_done must keep its check names answer-free (prefer
+    "saved-eta-non-empty" over "saved-eta-15-minutes")."""
+    lines = []
+    for e in _done_real_failures(verdict):
+        obs = (e.observed or "").strip()
+        src = " on a fresh page load" if getattr(e, "from_reload", False) else ""
+        lines.append(
+            f"- {e.name}: observed {obs!r}{src}" if obs
+            else f"- {e.name}: required content is not present{src}"
+        )
+    body = "\n".join(lines) if lines else "- the required end state is not satisfied"
+    return (
+        "You reported done, but a completion check against the page failed. These "
+        "required end-state conditions are not satisfied yet:\n" + body +
+        "\nInspect the current page before redoing any write — an earlier save may "
+        "have partially applied — then finish the remaining work and report done "
+        "again."
+    )
+
+
+def _done_failure_names(verdict) -> str:
+    return ", ".join(e.name for e in _done_real_failures(verdict)) or "unmet checks"
 
 
 class AgentRuntime:
@@ -301,6 +351,7 @@ class AgentRuntime:
         self._approval_wait_s = 0.0
         history: list[HistoryEntry] = []
         step_offset = 0
+        done_rejections = 0
 
         # ---- lifecycle: start or resume ----
         if is_resume:
@@ -407,6 +458,60 @@ class AgentRuntime:
                 continue
 
             if isinstance(action, Done):
+                verdict = None
+                if self.config.verify_on_done and plan.task.verifier_checks:
+                    from portage.verifier import verify as _verify
+
+                    verdict = await _verify(
+                        executor=self.executor,
+                        task_id=plan.task.id,
+                        execution_id=exec_id,
+                        checks=plan.task.verifier_checks,
+                        page_safe=True,
+                    )
+                if verdict is not None and not verdict.deterministic_passed:
+                    if verdict.inconclusive_only:
+                        # The verifier could not evaluate the end state (e.g. its
+                        # own page load kept failing). Don't accept a claim we
+                        # can't check, and don't blame the agent for infra — end
+                        # unverified. (Phase 2 will offer a human here instead.)
+                        step.result = ActionResult(
+                            ok=False, kind="done",
+                            error="completion could not be verified (checks inconclusive)",
+                            url=self.executor.page.url,
+                        )
+                        record.steps.append(step)
+                        await self._persist_step(exec_id, step)
+                        record.reason = "completion_unverified"
+                        record.summary = "completion could not be verified"
+                        break
+                    done_rejections += 1
+                    feedback = _done_feedback(verdict)
+                    step.result = ActionResult(
+                        ok=False, kind="done", error=feedback, url=self.executor.page.url,
+                    )
+                    record.steps.append(step)
+                    history.append(
+                        {
+                            "action_json": action.model_dump_json(),
+                            "result_summary": f"REJECTED {feedback}",
+                            "short": f"done -> REJECTED by verifier ({_done_failure_names(verdict)})",
+                        }
+                    )
+                    await self._persist_step(exec_id, step)
+                    if done_rejections >= self.config.max_done_rejections:
+                        record.reason = "completion_unverified"
+                        record.summary = (
+                            f"completion rejected {done_rejections}x by the verifier; "
+                            f"unmet: {_done_failure_names(verdict)}"
+                        )
+                        break
+                    # The live page is untouched (verify used a scratch page for any
+                    # navigation), but re-observe so the next turn reflects current
+                    # state after the agent's own prior actions.
+                    last_obs = await self.executor.observe(screenshot=self.config.screenshots)
+                    continue
+
                 step.result = ActionResult(ok=True, kind="done", data=action.summary, url=self.executor.page.url)
                 record.steps.append(step)
                 await self._persist_step(exec_id, step)

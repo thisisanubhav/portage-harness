@@ -179,7 +179,11 @@ async def _run_trial(
         for event in (recovery.events if recovery else [])
     ]
     checks = [
-        {**asdict(check), "detail": redact(check.detail)[:500]}
+        # `observed` holds raw page content (field values, URLs) for the live
+        # mid-run feedback path; it must not be persisted to the stored report,
+        # where it would bypass redaction and dump raw field values.
+        {k: v for k, v in asdict(check).items() if k != "observed"}
+        | {"detail": redact(check.detail)[:500]}
         for check in (verification.evidence if verification else [])
     ]
     if store:
