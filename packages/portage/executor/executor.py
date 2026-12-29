@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -120,6 +121,27 @@ class BrowserExecutor:
     @property
     def tier_counts(self) -> dict[str, int]:
         return dict(self._tier_counts)
+
+    @asynccontextmanager
+    async def scratch_page(self):
+        """Run temporarily on a throwaway page in the SAME browser context (same
+        cookies and session) so a verification can navigate without disturbing the
+        agent's live page — its typed-but-unsaved text, scroll and URL all survive.
+        `self.page` points at the scratch page inside the block and is restored on
+        exit, and the scratch page is closed.
+        """
+        assert self._context is not None, "BrowserExecutor not entered"
+        saved = self._page
+        scratch = await self._context.new_page()
+        self._page = scratch
+        try:
+            yield scratch
+        finally:
+            self._page = saved
+            try:
+                await scratch.close()
+            except Exception:  # a close error must never mask the verification result
+                log.debug("scratch page close failed", exc_info=True)
 
     # ---- observation ----
 
