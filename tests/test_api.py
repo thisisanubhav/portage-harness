@@ -174,3 +174,73 @@ async def test_api_decision_validation_and_404(seeded_api) -> None:
     assert mismatched.status_code == 404
     missing = seeded_api.post("/api/executions/exec_03/approvals/999999", json={"decision": "approve"})
     assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_api_surfaces_low_confidence_completion_kind(tmp_path, monkeypatch) -> None:
+    """A low-confidence completion request reaches the dashboard with its own
+    kind, so the UI can show completion-review copy instead of consequential-
+    action copy."""
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'lc.db'}")
+    await init_db(engine)
+    sf = make_sessionmaker(engine)
+    store = MemoryStore(sf)
+    await store.start_execution(
+        execution_id="exec_lc", task_id="t_lc", instruction="finish it",
+        goals=[], start_url="http://x/", provider="scripted", model="scripted",
+    )
+    await store.create_approval(
+        execution_id="exec_lc", step_index=2, action_kind="done",
+        action_json=json.dumps({"kind": "done", "summary": "all set"}),
+        target_label="completion",
+        reason="completion could not be verified automatically",
+        url="http://x/inbox/tkt_02", snapshot="Agent reported done: all set",
+        kind="low_confidence_completion",
+    )
+    monkeypatch.setattr(api_deps, "_sf", sf)
+    try:
+        client = TestClient(app)
+        pending = client.get("/api/approvals").json()["approvals"]
+        assert len(pending) == 1
+        assert pending[0]["kind"] == "low_confidence_completion"
+        assert pending[0]["action_kind"] == "done"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_api_reports_verifier_ran_so_unchecked_never_reads_as_failed(seeded_api) -> None:
+    """A verification record with no checks must not look like a failed check.
+
+    `verified` is False both when checks ran and failed and when nothing was
+    ever evaluated. The dashboard decides "the checks disagreed" from this
+    field, so the API has to disambiguate; conflating the two is the mistake
+    the benchmark runner warns about at the top of its module docstring.
+    """
+    store = MemoryStore(api_deps._sf)
+
+    # A record the verifier genuinely evaluated, and which genuinely failed.
+    await store.save_evidence(
+        "exec_01",
+        verification={"passed": False, "checks": [
+            {"kind": "dom", "name": "draft", "ok": False, "detail": "value=''"},
+        ]},
+        recovery=[],
+    )
+    # A record that exists but evaluated nothing (a task declaring no checks).
+    await store.save_evidence(
+        "exec_02", verification={"passed": False, "checks": []}, recovery=[],
+    )
+
+    rows = {e["id"]: e for e in seeded_api.get("/api/executions").json()["executions"]}
+
+    assert rows["exec_01"]["verified"] is False
+    assert rows["exec_01"]["verifier_ran"] is True
+
+    # Same `verified`, but nothing was checked - the caller must be able to tell.
+    assert rows["exec_02"]["verified"] is False
+    assert rows["exec_02"]["verifier_ran"] is False
+
+    # And an execution with no verification record at all.
+    assert rows["exec_03"]["verified"] is None
+    assert rows["exec_03"]["verifier_ran"] is False

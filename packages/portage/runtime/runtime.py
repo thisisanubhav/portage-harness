@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from portage.handoff import ApprovalRequest, ApprovalTimeout
+from portage.handoff import ApprovalDecision, ApprovalRequest, ApprovalTimeout
 from portage.providers import Message, Provider
 from portage.providers.openai_compat import ProviderError
 from portage.runtime.prompts import build_system_prompt, format_step_user_message
@@ -56,6 +56,22 @@ class RuntimeConfig(BaseModel):
     # written through; a checkpoint is saved after every successful step so
     # a run can be resumed from the last known-good page.
     checkpoint_every_step: bool = True
+    # Mid-run verification. When on, a `Done` claim is checked against the task's
+    # deterministic verifier_checks before being accepted: a claim the page does
+    # not yet satisfy is handed back to the agent to fix, up to max_done_rejections
+    # times, instead of ending the run as a (false) success. Off by default so
+    # existing runs and scripted benchmarks are unchanged.
+    verify_on_done: bool = False
+    max_done_rejections: int = 3
+    # Low-confidence completion gate (Phase 2). When on AND a human gate is
+    # attached, a `Done` whose checks all came back INCONCLUSIVE (the verifier
+    # could not evaluate the end state — not a genuine miss) is handed to a
+    # human to accept-as-complete or send back, instead of silently ending
+    # `completion_unverified`. A real check failure is never gated: a human
+    # should not get to override a deterministic "no". Tasks that declare no
+    # checks are unaffected. Off by default; does nothing without both
+    # verify_on_done and a gate.
+    gate_unverified_done: bool = False
 
 
 @dataclass
@@ -78,7 +94,7 @@ class ExecutionRecord:
     instruction: str
     goals: list[str]
     success: bool
-    reason: str  # done|max_steps|max_tokens|max_seconds|approval_timeout|provider_error|fatal
+    reason: str  # done|human_accepted|max_steps|max_tokens|max_seconds|approval_timeout|completion_unverified|provider_error|fatal
     summary: str
     steps: list[StepRecord] = field(default_factory=list)
     input_tokens: int = 0
@@ -86,6 +102,10 @@ class ExecutionRecord:
     duration_ms: int = 0
     tier_counts: dict[str, int] = field(default_factory=dict)
     resumed_from_step: int | None = None
+    # How many times a `Done` was rejected mid-run (verifier said the claim was
+    # premature, or a human sent it back). Counts only genuine send-backs, never
+    # an inconclusive or timeout ending. The benchmark reports this.
+    done_rejections: int = 0
 
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -170,6 +190,98 @@ def _short_result(r: ActionResult | None) -> str:
     return f"FAIL {r.error}"
 
 
+def _done_real_failures(verdict) -> list:
+    """Deterministic checks a `Done` claim genuinely missed — excludes the model
+    judge and inconclusive (couldn't-evaluate) checks."""
+    return [
+        e for e in verdict.evidence
+        if e.kind != "model" and not e.ok and not e.inconclusive
+    ]
+
+
+def _done_feedback(verdict) -> str:
+    """The message handed back to the agent when its `Done` is rejected.
+
+    Deliberately carries only each failing check's NAME and the page state
+    OBSERVED — never the task's expected value, which lives in the evidence
+    `detail` and would hand the harness arm the answer (breaking the A/B). It also
+    tells the agent to look before redoing a write, so a rejected `Done` doesn't
+    cause the duplicate the timed-out-write guard is there to prevent.
+
+    Note for task authors: the check NAME is surfaced to the agent here, so a task
+    that enables verify_on_done must keep its check names answer-free (prefer
+    "saved-eta-non-empty" over "saved-eta-15-minutes")."""
+    lines = []
+    for e in _done_real_failures(verdict):
+        obs = (e.observed or "").strip()
+        src = " on a fresh page load" if getattr(e, "from_reload", False) else ""
+        lines.append(
+            f"- {e.name}: observed {obs!r}{src}" if obs
+            else f"- {e.name}: required content is not present{src}"
+        )
+    body = "\n".join(lines) if lines else "- the required end state is not satisfied"
+    return (
+        "You reported done, but a completion check against the page failed. These "
+        "required end-state conditions are not satisfied yet:\n" + body +
+        "\nInspect the current page before redoing any write — an earlier save may "
+        "have partially applied — then finish the remaining work and report done "
+        "again."
+    )
+
+
+def _done_failure_names(verdict) -> str:
+    return ", ".join(e.name for e in _done_real_failures(verdict)) or "unmet checks"
+
+
+def _done_evidence_lead(verdict, checks, claim: str) -> str:
+    """Human-facing evidence shown when an unverifiable `Done` is handed to a
+    person. Unlike the agent-facing `_done_feedback`, this is for a human
+    deciding whether the work is truly complete, so it CAN name the checks, show
+    the expected/observed `detail`, and link the page a check looked at — none of
+    it reaches the model, so there is no A/B leak. Checks are reported in order,
+    zipped with the task's checks for the per-check page link."""
+    lines = [
+        f"Agent reported done: {claim.strip() or '(no summary given)'}",
+        "",
+        "Completion checks — the verifier could not confirm these automatically:",
+    ]
+    det = [e for e in verdict.evidence if e.kind != "model"]
+    for e, chk in zip(det, checks, strict=False):
+        if e.ok:
+            state = "PASS"
+        elif getattr(e, "inconclusive", False):
+            state = "COULD NOT CHECK"
+        else:
+            state = "FAIL"
+        why = (e.observed or "").strip() or (getattr(e, "detail", "") or "").strip()
+        line = f"- [{state}] {e.name}"
+        if why:
+            line += f" — {why}"
+        nav = getattr(chk, "navigate_to", None)
+        if nav:
+            line += f"  (check page: {nav})"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _human_reject_feedback(note: str) -> str:
+    """Feedback to the agent when a human reviews an unverifiable `Done` and
+    decides it is NOT complete. Carries the reviewer's own note (never evidence
+    `detail`, which can hold an expected value) plus the look-before-you-redo
+    guard that keeps a sent-back `Done` from causing a duplicate write."""
+    note = (note or "").strip()
+    verdict = (
+        f'A reviewer said this is not complete: "{note}".' if note
+        else "A reviewer said this is not complete."
+    )
+    return (
+        "You reported done, but it could not be verified automatically and a "
+        f"human reviewed it. {verdict}\nInspect the current page before redoing "
+        "any write — an earlier save may have partially applied — then finish "
+        "the remaining work and report done again."
+    )
+
+
 class AgentRuntime:
     def __init__(
         self,
@@ -234,34 +346,48 @@ class AgentRuntime:
             return ""
         return "\n".join(f"- {r.get('name', '(field)')}: {r.get('value', '')}" for r in rows)
 
+    async def _approval_snapshot(self, last_obs: Observation, *, lead: str = "") -> str:
+        """Package the page state a human reviews before deciding. An optional
+        `lead` (e.g. completion evidence) goes FIRST, so it stays expanded and
+        survives truncation; then the full, non-password field values — the
+        compact snapshot truncates those to 80 chars, which could hide the tail
+        of a message being approved; then the longer element list behind the
+        delimiter so the dashboard can split without guessing where one ends. The
+        delimiter is neutralized inside the lead and field values so page content
+        can't fake the split."""
+        max_len = 8000
+        parts: list[str] = []
+        if lead:
+            parts.append(lead.replace(_PAGE_ELEMENTS_DELIM, "===page elements==="))
+        fields = await self._full_field_values()
+        if fields:
+            fields = fields.replace(_PAGE_ELEMENTS_DELIM, "===page elements===")
+            parts.append("Field values (full, non-secret):\n" + fields)
+        parts.append(_PAGE_ELEMENTS_DELIM + "\n" + last_obs.snapshot)
+        snapshot = "\n".join(parts)
+        marker = "\n…[snapshot truncated]"
+        if len(snapshot) > max_len:
+            snapshot = snapshot[: max_len - len(marker)] + marker
+        return snapshot
+
+    async def _request_decision(self, req: ApprovalRequest) -> ApprovalDecision:
+        """Send one request to the gate and charge the human's thinking time to
+        the approval-wait clock, so a slow decision never trips the wall-clock
+        budget on the next step."""
+        assert self.gate is not None
+        t_wait = time.monotonic()
+        try:
+            return await self.gate.request(req)
+        finally:
+            self._approval_wait_s += time.monotonic() - t_wait
+
     def _make_approver(self, exec_id: str, last_obs: Observation):
         """Build the per-step approval callback the recovery engine calls before
         a consequential action. It packages the request from what the runtime
         knows (execution, page state) and accounts the human's thinking time so
         it does not count against the wall-clock budget."""
         async def approve(action: Action, step_index: int):
-            assert self.gate is not None
-            # The compact snapshot truncates field values to 80 chars, which could
-            # hide the tail of a message the human is approving. Capture the full,
-            # non-password field values and put them FIRST, so the thing the human
-            # is actually approving is never the part that gets cut by the cap.
-            max_len = 8000
-            fields = await self._full_field_values()
-            parts = []
-            if fields:
-                # Neutralize the delimiter if it appears inside a field value, so a
-                # message that happens to contain it can't make the dashboard treat
-                # the rest of the message as page elements.
-                fields = fields.replace(_PAGE_ELEMENTS_DELIM, "===page elements===")
-                parts.append("Field values (full, non-secret):\n" + fields)
-            # Explicit delimiter so the dashboard can show the field values — the
-            # exact content being sent — expanded, and keep the longer element list
-            # behind an expander, without guessing where one ends.
-            parts.append(_PAGE_ELEMENTS_DELIM + "\n" + last_obs.snapshot)
-            snapshot = "\n".join(parts)
-            marker = "\n…[snapshot truncated]"
-            if len(snapshot) > max_len:
-                snapshot = snapshot[: max_len - len(marker)] + marker
+            snapshot = await self._approval_snapshot(last_obs)
             req = ApprovalRequest(
                 execution_id=exec_id,
                 step_index=step_index,
@@ -272,11 +398,7 @@ class AgentRuntime:
                 url=last_obs.url,
                 snapshot=snapshot,
             )
-            t_wait = time.monotonic()
-            try:
-                return await self.gate.request(req)
-            finally:
-                self._approval_wait_s += time.monotonic() - t_wait
+            return await self._request_decision(req)
 
         return approve
 
@@ -301,6 +423,7 @@ class AgentRuntime:
         self._approval_wait_s = 0.0
         history: list[HistoryEntry] = []
         step_offset = 0
+        done_rejections = 0
 
         # ---- lifecycle: start or resume ----
         if is_resume:
@@ -407,6 +530,154 @@ class AgentRuntime:
                 continue
 
             if isinstance(action, Done):
+                verdict = None
+                if self.config.verify_on_done and plan.task.verifier_checks:
+                    from portage.verifier import verify as _verify
+
+                    verdict = await _verify(
+                        executor=self.executor,
+                        task_id=plan.task.id,
+                        execution_id=exec_id,
+                        checks=plan.task.verifier_checks,
+                        page_safe=True,
+                    )
+                if verdict is not None and not verdict.deterministic_passed:
+                    if verdict.inconclusive_only:
+                        # The verifier could not evaluate the end state (e.g. its
+                        # own page load kept failing). We can't confirm the claim,
+                        # but it isn't a genuine miss either — so never blame the
+                        # agent for infra.
+                        if self.config.gate_unverified_done and self.gate is not None:
+                            # Phase 2: hand the claim to a human — accept as
+                            # complete, or send back — rather than silently ending.
+                            lead = _done_evidence_lead(
+                                verdict, plan.task.verifier_checks, action.summary,
+                            )
+                            req = ApprovalRequest(
+                                execution_id=exec_id,
+                                step_index=abs_i,
+                                action_kind="done",
+                                action_json=action.model_dump_json(),
+                                target_label="completion",
+                                reason="completion could not be verified automatically",
+                                url=self.executor.page.url,
+                                snapshot=await self._approval_snapshot(last_obs, lead=lead),
+                                kind="low_confidence_completion",
+                            )
+                            try:
+                                decision = await self._request_decision(req)
+                            except ApprovalTimeout as e:
+                                # Nobody decided in time. The run did nothing
+                                # irreversible — end interrupted (resumable), not
+                                # failed, exactly like the consequential path.
+                                step.result = ActionResult(
+                                    ok=False, kind="done",
+                                    error=f"approval timeout: {e}",
+                                    url=self.executor.page.url,
+                                )
+                                record.steps.append(step)
+                                await self._persist_step(exec_id, step)
+                                record.reason = "approval_timeout"
+                                record.summary = f"completion review timed out: {e}"
+                                break
+                            if decision.approved:
+                                # A human vouches for the work. Accept it — but as
+                                # human_accepted, NOT done, and we record no passing
+                                # verification: a person's judgment is not a
+                                # machine-checked pass, and verified_rate must not
+                                # count it.
+                                step.result = ActionResult(
+                                    ok=True, kind="done", data=action.summary,
+                                    url=self.executor.page.url,
+                                )
+                                record.steps.append(step)
+                                await self._persist_step(exec_id, step)
+                                record.success = True
+                                record.reason = "human_accepted"
+                                record.summary = action.summary
+                                break
+                            if decision.decided_by == "auto":
+                                # A fail-closed automated "no" (nobody watching) is
+                                # not a judgment on the work — don't send the agent
+                                # back to redo writes on the strength of it.
+                                step.result = ActionResult(
+                                    ok=False, kind="done",
+                                    error="completion could not be verified (no human available)",
+                                    url=self.executor.page.url,
+                                )
+                                record.steps.append(step)
+                                await self._persist_step(exec_id, step)
+                                record.reason = "completion_unverified"
+                                record.summary = "completion could not be verified"
+                                break
+                            # A person reviewed and said "not done". Treat it like a
+                            # verifier rejection: count it against the cap, hand back
+                            # their note (never evidence detail), and let the agent
+                            # finish the work.
+                            done_rejections += 1
+                            feedback = _human_reject_feedback(decision.note)
+                            step.result = ActionResult(
+                                ok=False, kind="done", error=feedback,
+                                url=self.executor.page.url,
+                            )
+                            record.steps.append(step)
+                            history.append(
+                                {
+                                    "action_json": action.model_dump_json(),
+                                    "result_summary": f"SENT-BACK {feedback}",
+                                    "short": f"done -> sent back by {decision.decided_by or 'reviewer'}",
+                                }
+                            )
+                            await self._persist_step(exec_id, step)
+                            if done_rejections >= self.config.max_done_rejections:
+                                record.reason = "completion_unverified"
+                                record.summary = (
+                                    f"completion sent back {done_rejections}x by a reviewer"
+                                )
+                                break
+                            last_obs = await self.executor.observe(
+                                screenshot=self.config.screenshots
+                            )
+                            continue
+                        # Not gated: don't accept a claim we can't check — end
+                        # unverified (Phase 1 behaviour).
+                        step.result = ActionResult(
+                            ok=False, kind="done",
+                            error="completion could not be verified (checks inconclusive)",
+                            url=self.executor.page.url,
+                        )
+                        record.steps.append(step)
+                        await self._persist_step(exec_id, step)
+                        record.reason = "completion_unverified"
+                        record.summary = "completion could not be verified"
+                        break
+                    done_rejections += 1
+                    feedback = _done_feedback(verdict)
+                    step.result = ActionResult(
+                        ok=False, kind="done", error=feedback, url=self.executor.page.url,
+                    )
+                    record.steps.append(step)
+                    history.append(
+                        {
+                            "action_json": action.model_dump_json(),
+                            "result_summary": f"REJECTED {feedback}",
+                            "short": f"done -> REJECTED by verifier ({_done_failure_names(verdict)})",
+                        }
+                    )
+                    await self._persist_step(exec_id, step)
+                    if done_rejections >= self.config.max_done_rejections:
+                        record.reason = "completion_unverified"
+                        record.summary = (
+                            f"completion rejected {done_rejections}x by the verifier; "
+                            f"unmet: {_done_failure_names(verdict)}"
+                        )
+                        break
+                    # The live page is untouched (verify used a scratch page for any
+                    # navigation), but re-observe so the next turn reflects current
+                    # state after the agent's own prior actions.
+                    last_obs = await self.executor.observe(screenshot=self.config.screenshots)
+                    continue
+
                 step.result = ActionResult(ok=True, kind="done", data=action.summary, url=self.executor.page.url)
                 record.steps.append(step)
                 await self._persist_step(exec_id, step)
@@ -455,6 +726,7 @@ class AgentRuntime:
 
         record.duration_ms = int((time.monotonic() - t0) * 1000)
         record.tier_counts = self.executor.tier_counts
+        record.done_rejections = done_rejections
         # Vision-locate calls spend tokens too; count them in the run's totals.
         if self.recovery is not None:
             record.input_tokens += self.recovery.vision_input_tokens

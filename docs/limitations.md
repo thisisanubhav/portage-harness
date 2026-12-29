@@ -23,13 +23,23 @@ Being honest about what it doesn't do is part of the pitch.
 
 ## Behavioural limits worth naming
 
-- **Verification is post-run.** The benchmark invokes the verifier after
-  the runtime stops, including failed runs. It does not feed verification
-  evidence back to the agent during execution. The human-in-the-loop
-  gate is the one place the harness pauses *mid-run*, and it fires on a
-  consequential action, not on verification. Pausing to let a human
-  confirm a *low-confidence completion* is planned, not shipped —
-  the verifier would have to move into the loop first.
+- **Mid-run verification is opt-in, and its proof is scripted.** The
+  benchmark's scoring verifier still runs *after* the runtime stops. Inside
+  the loop, `verify_on_done` (off by default) will check a `Done` against
+  the task's checks before accepting it and hand a premature claim back to
+  the agent; `gate_unverified_done` escalates an *inconclusive* result to a
+  human. Only `t11_self_correcting_done` enables `verify_on_done`, and it is
+  kept out of `ALL_TASKS`, so the published numbers don't include it; its
+  recovery is a fixed script — it proves the mechanism and its page safety,
+  **not** that a live model will catch and fix its own false claim. The gate
+  (`gate_unverified_done`) is exercised only by tests — no task, CLI option or
+  demo turns it on yet.
+  Quote `t11` by its **oracle** rate, not `verified_rate`: in the flag-on
+  arm the same checks already gated the finish, so `verified_rate` is close
+  to circular. One more gap worth naming: a reload check treats a page that
+  loads *without* the expected content as a real failure and does not poll
+  for a stale/eventually-consistent read, so with the flag on a lagging read
+  could push the agent to repeat a write.
 - **The human gate is in the runtime, but the CLI drives it, not a
   running server.** The demo (`scripts/handoff_demo.py`) runs the agent
   as its own process that shares the dashboard's SQLite; the dashboard

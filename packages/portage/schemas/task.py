@@ -39,6 +39,12 @@ class Task:
     oracle: list[OracleAssertion] = field(default_factory=list)
     # Chaos profile to apply before the run. None = no chaos.
     chaos: dict | None = None
+    # Opt-in: verify a `Done` claim against verifier_checks mid-run, before
+    # accepting it (the runtime reads this via RuntimeConfig.verify_on_done; the
+    # benchmark runner maps it onto the harness arm). Off by default so the
+    # standard ALL_TASKS sweep and its published numbers are unchanged; only the
+    # dedicated proof task turns it on.
+    verify_on_done: bool = False
 
 
 @dataclass

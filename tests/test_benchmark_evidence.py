@@ -33,6 +33,9 @@ async def test_outage_recovery_and_persisted_evidence(mock_server, tmp_path):
             if enabled:
                 assert data["verification"]["passed"]
                 assert len(data["verification"]["checks"]) == 3
+                # Raw observed page content must never be persisted to the report
+                # (it would bypass redaction and dump field values).
+                assert all("observed" not in c for c in data["verification"]["checks"])
                 assert "503" in data["recovery"][0]["detail"]
                 assert data["recovery"][-1]["recovered"]
                 assert _aggregate([replace(result, oracle_passed=False)]).recovery_rate == 0

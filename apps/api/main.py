@@ -107,6 +107,17 @@ async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
                     r.evidence.verification["passed"]
                     if r.evidence and r.evidence.verification else None
                 ),
+                # Whether the deterministic verifier actually evaluated anything.
+                # `verified` is False both when checks ran and failed AND when a
+                # record exists with no checks at all, so any consumer deciding
+                # "the checks disagreed" MUST gate on this first — reading a bare
+                # False as a failure is the one mistake this codebase keeps
+                # warning about (see benchmarks/runner.py).
+                "verifier_ran": bool(
+                    r.evidence
+                    and r.evidence.verification
+                    and r.evidence.verification.get("checks")
+                ),
                 "awaiting": _approval_dict(pending[r.id]) if r.id in pending else None,
                 "task_id": r.task_id,
                 "instruction": r.instruction[:140],

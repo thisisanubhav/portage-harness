@@ -27,6 +27,7 @@ type ExecutionSummary = {
   instruction: string
   status: string
   verified?: boolean | null
+  verifier_ran?: boolean
   awaiting?: Approval | null
   success: boolean
   reason: string
@@ -93,8 +94,12 @@ function displayTask(id: string) {
   return id.replace(/^t\d+_/, '').replaceAll('_', ' ')
 }
 
-function StatusBadge({ status, success }: { status: string; success: boolean }) {
+function StatusBadge({ status, success, reason }: { status: string; success: boolean; reason?: string }) {
+  // A human-accepted completion succeeded on a person's judgement, not a
+  // machine-checked pass — give it its own label so it never reads as verified.
+  const humanOk = success && reason === 'human_accepted'
   const color =
+    humanOk ? 'text-violet-700 bg-violet-50 border-violet-200' :
     status === 'completed' && success ? 'text-stone-700 bg-stone-100 border-stone-300' :
     status === 'completed' ? 'text-amber-800 bg-amber-50 border-amber-200' :
     status === 'awaiting_approval' ? 'text-violet-700 bg-violet-50 border-violet-200' :
@@ -102,7 +107,7 @@ function StatusBadge({ status, success }: { status: string; success: boolean }) 
     status === 'failed' ? 'text-rose-700 bg-rose-50 border-rose-200' :
     status === 'running' ? 'text-stone-700 bg-stone-100 border-stone-300' :
     'text-stone-600 bg-stone-50 border-stone-200'
-  const label = success ? 'Agent done' : status === 'awaiting_approval' ? 'Awaiting you' : status
+  const label = humanOk ? 'You accepted' : success ? 'Agent done' : status === 'awaiting_approval' ? 'Awaiting you' : status
   return (
     <span className={`inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 border rounded-full mono ${color}`}>
       {label}
@@ -157,9 +162,11 @@ type Outcomes = { passed: number; disagreed: number; unchecked: number; total: n
 function tally(rows: ExecutionSummary[]): Outcomes {
   const t = { passed: 0, disagreed: 0, unchecked: 0, total: rows.length }
   for (const r of rows) {
-    if (r.verified === true) t.passed++
-    else if (r.verified === false) t.disagreed++
-    else t.unchecked++
+    // Gate on verifier_ran BEFORE reading verified: a record with no checks
+    // reports verified=false, and that is "nobody looked", not "it failed".
+    if (!r.verifier_ran) t.unchecked++
+    else if (r.verified === true) t.passed++
+    else t.disagreed++
   }
   return t
 }
@@ -210,7 +217,7 @@ function InsightPanel({ executions }: { executions: ExecutionSummary[] }) {
   const harness = tally(executions.filter(e => e.mode === 'harness'))
   const baseline = tally(executions.filter(e => e.mode === 'baseline'))
   // The headline: the agent reported success AND the checks disagreed.
-  const caught = executions.filter(e => e.success && e.verified === false).length
+  const caught = executions.filter(e => e.success && e.verifier_ran && e.verified === false).length
 
   return (
     <div className="insight-row">
@@ -314,8 +321,8 @@ function App() {
     if (!executions) return null
     return {
       total: executions.length,
-      verified: executions.filter(e => e.verified === true).length,
-      attention: executions.filter(e => e.verified === false || e.status === 'failed').length,
+      verified: executions.filter(e => e.verifier_ran && e.verified === true).length,
+      attention: executions.filter(e => (e.verifier_ran && e.verified === false) || e.status === 'failed').length,
       awaiting: executions.filter(e => e.status === 'awaiting_approval').length,
       running: executions.filter(e => e.status === 'running').length,
     }
@@ -324,7 +331,7 @@ function App() {
   const visible = useMemo(() => (executions ?? []).filter(e => {
     const matchesQuery = `${e.task_id} ${e.instruction} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())
     const matchesFilter = filter === 'all' || e.mode === filter ||
-      (filter === 'attention' && (e.verified === false || e.status === 'failed')) ||
+      (filter === 'attention' && ((e.verifier_ran && e.verified === false) || e.status === 'failed')) ||
       (filter === 'awaiting' && e.status === 'awaiting_approval')
     return matchesQuery && matchesFilter
   }), [executions, query, filter])
@@ -395,7 +402,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 >
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <ModeBadge mode={e.mode} />
-                    <StatusBadge status={e.status} success={e.success} />
+                    <StatusBadge status={e.status} success={e.success} reason={e.reason} />
                     {e.verified != null && (
                       <span className={`text-[11px] font-semibold ${e.verified ? 'text-emerald-700' : 'text-rose-700'}`}>
                         {e.verified ? 'Verified' : 'Check failed'}
@@ -431,7 +438,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <ModeBadge mode={detail.execution.mode} />
-                    <StatusBadge status={detail.execution.status} success={detail.execution.success} />
+                    <StatusBadge status={detail.execution.status} success={detail.execution.success} reason={detail.execution.reason} />
                     <span className="text-xs text-stone-400 mono">{detail.execution.id}</span>
                   </div>
                   <h2 className="detail-title">{displayTask(detail.execution.task_id)}</h2>
@@ -535,12 +542,14 @@ function Rail({ provider }: { provider?: string }) {
   )
 }
 
-// The exact content being approved (field values) is shown expanded, always
-// visible; the longer page-element list sits behind an expander. Must match the
-// delimiter in runtime.py.
+// The lead section (what the human is deciding on) is shown expanded, always
+// visible; the longer page-element list sits behind an expander. The lead is
+// the content being submitted for a consequential action, or the completion
+// evidence for a low-confidence completion (the caller labels it). Must match
+// the delimiter in runtime.py.
 const PAGE_ELEMENTS_DELIM = '===PAGE ELEMENTS==='
 
-function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
+function ApprovalSnapshot({ snapshot, leadLabel = 'Content the agent will submit' }: { snapshot: string; leadLabel?: string }) {
   const i = snapshot.indexOf(PAGE_ELEMENTS_DELIM)
   const fields = (i >= 0 ? snapshot.slice(0, i) : snapshot).trim()
   const elements = i >= 0 ? snapshot.slice(i + PAGE_ELEMENTS_DELIM.length).trim() : ''
@@ -548,7 +557,7 @@ function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
     <div className="space-y-1">
       {fields && (
         <div className="text-[11px]">
-          <div className="text-stone-500 mb-1 font-semibold">Content the agent will submit</div>
+          <div className="text-stone-500 mb-1 font-semibold">{leadLabel}</div>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-white border border-violet-200 p-2.5 rounded-lg mono text-[10px] text-violet-900">{fields}</pre>
         </div>
       )}
@@ -570,26 +579,31 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
 }) {
   const [note, setNote] = useState('')
   const busy = deciding === approval.id
+  // A low-confidence completion isn't a consequential-action approval: the agent
+  // said it's done but the checks couldn't confirm it. The decision — and the
+  // copy — is "accept it" vs "send it back", not "approve" vs "reject". The API
+  // verbs stay approve/reject either way.
+  const isCompletion = approval.kind === 'low_confidence_completion'
   return (
     <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 space-y-2.5">
       <div className="flex items-start gap-3 flex-wrap">
         <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 border border-violet-300 bg-white rounded-full mono text-violet-700">
-          Approval needed
+          {isCompletion ? 'Review completion' : 'Approval needed'}
         </span>
         <div className="min-w-0 text-xs">
           <div className="text-violet-900 font-semibold break-words">
-            {approval.action_kind} · {approval.target_label}
+            {isCompletion ? 'Agent reported done; the checks could not confirm it' : `${approval.action_kind} · ${approval.target_label}`}
           </div>
           <div className="text-stone-500 mono text-[11px] break-all">{approval.url}</div>
           {compact && <div className="text-stone-400 mono text-[11px]">run {approval.execution_id} · step {approval.step_index}</div>}
         </div>
       </div>
-      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} />}
+      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} leadLabel={isCompletion ? 'Completion evidence' : 'Content the agent will submit'} />}
       <div className="flex items-center gap-2 flex-wrap">
         <input
           value={note}
           onChange={e => setNote(e.target.value)}
-          placeholder="Optional guidance if you reject…"
+          placeholder={isCompletion ? "What's missing? (sent back to the agent)" : 'Optional guidance if you reject…'}
           aria-label="Guidance note"
           className="flex-1 min-w-[160px] bg-white border border-stone-300 rounded-full px-3.5 py-1.5 text-xs text-stone-800 placeholder:text-stone-400"
         />
@@ -598,13 +612,13 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
           disabled={busy}
           onClick={() => onDecide(approval, 'approve', note)}
           className="text-xs font-semibold px-4 py-1.5 rounded-full border border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
-        >{busy ? '…' : 'Approve'}</button>
+        >{busy ? '…' : isCompletion ? 'Accept as complete' : 'Approve'}</button>
         <button
           type="button"
           disabled={busy}
           onClick={() => onDecide(approval, 'reject', note)}
           className="text-xs font-semibold px-4 py-1.5 rounded-full border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-        >{busy ? '…' : 'Reject'}</button>
+        >{busy ? '…' : isCompletion ? 'Not done, send back' : 'Reject'}</button>
       </div>
     </div>
   )
@@ -619,8 +633,10 @@ function ApprovalBanner({ approvals, deciding, onDecide }: {
     <div className="mx-5 mb-5 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm">
       <div className="flex items-center gap-2.5 mb-3 flex-wrap">
         <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-500 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-violet-600" /></span>
-        <h2 className="serif text-base font-semibold text-stone-900">{approvals.length} action{approvals.length > 1 ? 's' : ''} waiting for you</h2>
-        <span className="text-xs text-stone-500">The agent paused before a consequential step and is holding the page.</span>
+        <h2 className="serif text-base font-semibold text-stone-900">{approvals.length} item{approvals.length > 1 ? 's' : ''} waiting for you</h2>
+        <span className="text-xs text-stone-500">{approvals.every(a => a.kind === 'low_confidence_completion')
+          ? 'The agent reported done but the checks could not confirm it; accept it or send it back.'
+          : 'The agent paused before a consequential step and is holding the page.'}</span>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {approvals.map(a => <ApprovalCard key={a.id} approval={a} deciding={deciding} onDecide={onDecide} compact />)}
