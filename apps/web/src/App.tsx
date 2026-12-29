@@ -391,12 +391,14 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
   )
 }
 
-// The exact content being approved (field values) is shown expanded, always
-// visible; the longer page-element list sits behind an expander. Must match the
-// delimiter in runtime.py.
+// The lead section (what the human is deciding on) is shown expanded, always
+// visible; the longer page-element list sits behind an expander. The lead is
+// the content being submitted for a consequential action, or the completion
+// evidence for a low-confidence completion — the caller labels it. Must match
+// the delimiter in runtime.py.
 const PAGE_ELEMENTS_DELIM = '===PAGE ELEMENTS==='
 
-function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
+function ApprovalSnapshot({ snapshot, leadLabel = 'Content the agent will submit' }: { snapshot: string; leadLabel?: string }) {
   const i = snapshot.indexOf(PAGE_ELEMENTS_DELIM)
   const fields = (i >= 0 ? snapshot.slice(0, i) : snapshot).trim()
   const elements = i >= 0 ? snapshot.slice(i + PAGE_ELEMENTS_DELIM.length).trim() : ''
@@ -404,7 +406,7 @@ function ApprovalSnapshot({ snapshot }: { snapshot: string }) {
     <div className="space-y-1">
       {fields && (
         <div className="text-[11px]">
-          <div className="text-neutral-500 mb-1">Content the agent will submit</div>
+          <div className="text-neutral-500 mb-1">{leadLabel}</div>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-neutral-950 p-2 rounded mono text-[10px] text-violet-100">{fields}</pre>
         </div>
       )}
@@ -445,7 +447,7 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
           {compact && <div className="text-neutral-500 mono text-[11px]">run {approval.execution_id} · step {approval.step_index}</div>}
         </div>
       </div>
-      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} />}
+      {approval.snapshot && <ApprovalSnapshot snapshot={approval.snapshot} leadLabel={isCompletion ? 'Completion evidence' : 'Content the agent will submit'} />}
       <div className="flex items-center gap-2 flex-wrap">
         <input
           value={note}
