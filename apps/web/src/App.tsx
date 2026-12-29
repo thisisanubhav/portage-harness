@@ -93,8 +93,12 @@ function displayTask(id: string) {
   return id.replace(/^t\d+_/, '').replaceAll('_', ' ')
 }
 
-function StatusBadge({ status, success }: { status: string; success: boolean }) {
+function StatusBadge({ status, success, reason }: { status: string; success: boolean; reason?: string }) {
+  // A human-accepted completion succeeded on a person's judgement, not a
+  // machine-checked pass — give it its own label so it never reads as verified.
+  const humanOk = success && reason === 'human_accepted'
   const color =
+    humanOk ? 'text-violet-200 bg-violet-950 border-violet-800' :
     status === 'completed' && success ? 'text-neutral-300 bg-neutral-900 border-neutral-700' :
     status === 'completed' ? 'text-amber-300 bg-amber-950 border-amber-900' :
     status === 'awaiting_approval' ? 'text-violet-200 bg-violet-950 border-violet-800' :
@@ -102,7 +106,7 @@ function StatusBadge({ status, success }: { status: string; success: boolean }) 
     status === 'failed' ? 'text-rose-300 bg-rose-950 border-rose-900' :
     status === 'running' ? 'text-neutral-300 bg-neutral-800 border-neutral-700' :
     'text-neutral-400 bg-neutral-900 border-neutral-800'
-  const label = success ? 'Agent done' : status === 'awaiting_approval' ? 'Awaiting you' : status
+  const label = humanOk ? 'You accepted' : success ? 'Agent done' : status === 'awaiting_approval' ? 'Awaiting you' : status
   return (
     <span className={`inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 border rounded mono ${color}`}>
       {label}
@@ -282,7 +286,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 >
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <ModeBadge mode={e.mode} />
-                    <StatusBadge status={e.status} success={e.success} />
+                    <StatusBadge status={e.status} success={e.success} reason={e.reason} />
                     {e.verified != null && (
                       <span className={`text-[11px] font-medium ${e.verified ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {e.verified ? 'Verified' : 'Check failed'}
@@ -318,7 +322,7 @@ PORTAGE_PROVIDER=scripted uv run python -m benchmarks.runner
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <ModeBadge mode={detail.execution.mode} />
-                    <StatusBadge status={detail.execution.status} success={detail.execution.success} />
+                    <StatusBadge status={detail.execution.status} success={detail.execution.success} reason={detail.execution.reason} />
                     <span className="text-xs text-neutral-500 mono">{detail.execution.id}</span>
                   </div>
                   <h2 className="detail-title">{displayTask(detail.execution.task_id)}</h2>
@@ -422,15 +426,20 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
 }) {
   const [note, setNote] = useState('')
   const busy = deciding === approval.id
+  // A low-confidence completion isn't a consequential-action approval: the agent
+  // said it's done but the checks couldn't confirm it. The decision — and the
+  // copy — is "accept it" vs "send it back", not "approve" vs "reject". The API
+  // verbs stay approve/reject either way.
+  const isCompletion = approval.kind === 'low_confidence_completion'
   return (
     <div className="rounded-lg border border-violet-800 bg-violet-950/40 p-3 space-y-2">
       <div className="flex items-start gap-3 flex-wrap">
         <span className="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 border border-violet-700 rounded mono text-violet-200">
-          Approval needed
+          {isCompletion ? 'Review completion' : 'Approval needed'}
         </span>
         <div className="min-w-0 text-xs">
           <div className="text-violet-100 font-medium break-words">
-            {approval.action_kind} · {approval.target_label}
+            {isCompletion ? 'Agent reported done — the checks could not confirm it' : `${approval.action_kind} · ${approval.target_label}`}
           </div>
           <div className="text-neutral-400 mono text-[11px] break-all">{approval.url}</div>
           {compact && <div className="text-neutral-500 mono text-[11px]">run {approval.execution_id} · step {approval.step_index}</div>}
@@ -441,7 +450,7 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
         <input
           value={note}
           onChange={e => setNote(e.target.value)}
-          placeholder="Optional guidance if you reject…"
+          placeholder={isCompletion ? "What's missing? (sent back to the agent)" : 'Optional guidance if you reject…'}
           aria-label="Guidance note"
           className="flex-1 min-w-[160px] bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-neutral-200 placeholder:text-neutral-600"
         />
@@ -450,13 +459,13 @@ function ApprovalCard({ approval, deciding, onDecide, compact }: {
           disabled={busy}
           onClick={() => onDecide(approval, 'approve', note)}
           className="text-xs font-medium px-3 py-1 rounded border border-emerald-700 bg-emerald-950 text-emerald-200 hover:bg-emerald-900 disabled:opacity-50"
-        >{busy ? '…' : 'Approve'}</button>
+        >{busy ? '…' : isCompletion ? 'Accept as complete' : 'Approve'}</button>
         <button
           type="button"
           disabled={busy}
           onClick={() => onDecide(approval, 'reject', note)}
           className="text-xs font-medium px-3 py-1 rounded border border-rose-800 bg-rose-950 text-rose-200 hover:bg-rose-900 disabled:opacity-50"
-        >{busy ? '…' : 'Reject'}</button>
+        >{busy ? '…' : isCompletion ? 'Not done, send back' : 'Reject'}</button>
       </div>
     </div>
   )
@@ -471,8 +480,10 @@ function ApprovalBanner({ approvals, deciding, onDecide }: {
     <div className="mx-4 mt-3 rounded-xl border border-violet-800 bg-violet-950/30 p-3">
       <div className="flex items-center gap-2 mb-2">
         <span className="relative flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75" /><span className="relative inline-flex rounded-full h-2 w-2 bg-violet-400" /></span>
-        <h2 className="text-sm font-medium text-violet-100">{approvals.length} action{approvals.length > 1 ? 's' : ''} waiting for you</h2>
-        <span className="text-xs text-neutral-400">The agent paused before a consequential step and is holding the page.</span>
+        <h2 className="text-sm font-medium text-violet-100">{approvals.length} item{approvals.length > 1 ? 's' : ''} waiting for you</h2>
+        <span className="text-xs text-neutral-400">{approvals.every(a => a.kind === 'low_confidence_completion')
+          ? 'The agent reported done but the checks could not confirm it — accept it or send it back.'
+          : 'The agent paused before a consequential step and is holding the page.'}</span>
       </div>
       <div className="grid gap-2 md:grid-cols-2">
         {approvals.map(a => <ApprovalCard key={a.id} approval={a} deciding={deciding} onDecide={onDecide} compact />)}
