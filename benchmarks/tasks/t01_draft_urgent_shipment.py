@@ -48,7 +48,7 @@ def build(mock_base_url: str) -> Task:
             "Open the inbox. Find the urgent ticket about shipments stuck in 'processing' "
             "from Priya at Northwind Logistics (priya@northwind.test). Save a draft reply "
             "acknowledging the issue and promising an ETA of 15 minutes. "
-            "The draft must be saved — confirm via the on-page status message."
+            "The draft must be saved; confirm via the on-page status message."
         ),
         start_url=f"{mock_base_url}/inbox",
         verifier_hints=[
