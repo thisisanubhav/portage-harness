@@ -5,6 +5,7 @@ the oracle can snapshot ground truth at any time.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
@@ -63,6 +64,11 @@ class ChaosConfig:
     # text. Every DOM resolver tier returns 0 for it, so only the vision fallback
     # can act on it. Off by default.
     canvas_controls: bool = False
+    # Eventual consistency: a saved draft is committed server-side immediately,
+    # but reads of the ticket page hide it for this many ms. This is the ONLY
+    # way to produce a stale read, where "the draft isn't there" and "the draft
+    # was never written" look identical to a reader. Off by default.
+    draft_read_stale_ms: int = 0
 
 
 @dataclass
@@ -71,6 +77,10 @@ class State:
     customers: dict[str, Customer] = field(default_factory=dict)
     events: dict[str, Event] = field(default_factory=dict)
     chaos: ChaosConfig = field(default_factory=ChaosConfig)
+    # ticket_id -> number of draft writes that reached the server.
+    draft_write_attempts: dict[str, int] = field(default_factory=dict)
+    # ticket_id -> monotonic time the draft was committed, for stale-read masking.
+    draft_committed_at: dict[str, float] = field(default_factory=dict)
     event_counter: int = 0
     last_customer_id: str | None = None
 
@@ -81,6 +91,9 @@ class State:
             "events": {eid: asdict(e) for eid, e in self.events.items()},
             "chaos": asdict(self.chaos),
             "last_customer_id": self.last_customer_id,
+            # How many times each ticket's draft was actually written. The
+            # no-duplicate-write assertion reads this, and only a test may.
+            "draft_write_attempts": dict(self.draft_write_attempts),
             "counts": {
                 "tickets": len(self.tickets),
                 "customers": len(self.customers),
@@ -179,6 +192,13 @@ def save_draft(state: State, ticket_id: str, draft: str) -> Ticket:
     if ticket_id not in state.tickets:
         raise KeyError(ticket_id)
     state.tickets[ticket_id].draft_reply = draft
+    # The write lands here regardless of how long reads stay stale: that is the
+    # point of the scenario. Counting attempts lets a test prove the harness
+    # observed again instead of writing again.
+    state.draft_write_attempts[ticket_id] = (
+        state.draft_write_attempts.get(ticket_id, 0) + 1
+    )
+    state.draft_committed_at[ticket_id] = time.monotonic()
     return state.tickets[ticket_id]
 
 

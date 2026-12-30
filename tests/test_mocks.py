@@ -124,4 +124,5 @@ def test_reset_clears_mutations_and_chaos(client: TestClient) -> None:
     assert state["chaos"] == {
         "selector_drift": False, "nav_stall_ms": 0, "popup": False,
         "ticket_503_once": False, "canvas_controls": False,
+        "draft_read_stale_ms": 0,
     }

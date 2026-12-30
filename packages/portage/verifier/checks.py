@@ -22,6 +22,19 @@ class _Common(BaseModel):
     # Optional: navigate here before checking. Useful when the agent ends on
     # a redirect page but the evidence lives one URL away.
     navigate_to: str | None = None
+    # Opt-in settle window, in ms. When set, a failing check is re-read (with a
+    # fresh navigation, if it navigates) until it passes or the window closes.
+    # A check still failing at the deadline is reported `inconclusive` rather
+    # than as a real miss, because a stale read and an absent write look
+    # identical from the page.
+    #
+    # OFF by default, and deliberately so: for most tasks "missing" really does
+    # mean "the agent didn't do it", and t05 (planted false completion) and t11
+    # (premature done) both depend on that staying a hard failure. Only set this
+    # on a check whose backing store is genuinely eventually consistent.
+    settle_ms: int = 0
+    # How often to re-read inside the settle window.
+    poll_interval_ms: int = 50
 
 
 class DomCheck(_Common):

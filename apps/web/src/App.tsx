@@ -28,6 +28,7 @@ type ExecutionSummary = {
   status: string
   verified?: boolean | null
   verifier_ran?: boolean
+  verifier_inconclusive?: boolean
   awaiting?: Approval | null
   success: boolean
   reason: string
@@ -154,18 +155,30 @@ function TierBar({ counts }: { counts: Record<string, number> }) {
 const OUTCOME = {
   passed: { label: 'Checks passed', color: '#0d9488' },
   disagreed: { label: 'Checks disagreed', color: '#9f1239' },
+  /* Checks ran and could not be evaluated (a stale read, a failed verifier page
+     load). Blue, not amber: this is "we don't know", not a warning. Validated
+     with the palette script against the cream surface — it leaves the limiting
+     pair untouched (teal/rose, CVD ΔE 14.8, normal 31.1) and clears every
+     check itself. Amber failed the normal-vision floor against rose at 14.1. */
+  inconclusive: { label: 'Checks inconclusive', color: '#1d4ed8' },
   unchecked: { label: 'Not checked', color: '#b9b2a7' },
 } as const
 
-type Outcomes = { passed: number; disagreed: number; unchecked: number; total: number }
+type Outcomes = {
+  passed: number; disagreed: number; inconclusive: number; unchecked: number; total: number
+}
 
 function tally(rows: ExecutionSummary[]): Outcomes {
-  const t = { passed: 0, disagreed: 0, unchecked: 0, total: rows.length }
+  const t = { passed: 0, disagreed: 0, inconclusive: 0, unchecked: 0, total: rows.length }
   for (const r of rows) {
     // Gate on verifier_ran BEFORE reading verified: a record with no checks
     // reports verified=false, and that is "nobody looked", not "it failed".
     if (!r.verifier_ran) t.unchecked++
     else if (r.verified === true) t.passed++
+    // Then gate on inconclusive, which ALSO reports verified=false but means
+    // "we looked and could not tell". Counting it as disagreement would blame
+    // the agent for a read the harness could not resolve.
+    else if (r.verifier_inconclusive) t.inconclusive++
     else t.disagreed++
   }
   return t
@@ -217,7 +230,9 @@ function InsightPanel({ executions }: { executions: ExecutionSummary[] }) {
   const harness = tally(executions.filter(e => e.mode === 'harness'))
   const baseline = tally(executions.filter(e => e.mode === 'baseline'))
   // The headline: the agent reported success AND the checks disagreed.
-  const caught = executions.filter(e => e.success && e.verifier_ran && e.verified === false).length
+  const caught = executions.filter(
+    e => e.success && e.verifier_ran && e.verified === false && !e.verifier_inconclusive,
+  ).length
 
   return (
     <div className="insight-row">
@@ -322,7 +337,10 @@ function App() {
     return {
       total: executions.length,
       verified: executions.filter(e => e.verifier_ran && e.verified === true).length,
-      attention: executions.filter(e => (e.verifier_ran && e.verified === false) || e.status === 'failed').length,
+      attention: executions.filter(
+        e => (e.verifier_ran && e.verified === false && !e.verifier_inconclusive)
+          || e.status === 'failed',
+      ).length,
       awaiting: executions.filter(e => e.status === 'awaiting_approval').length,
       running: executions.filter(e => e.status === 'running').length,
     }
@@ -331,7 +349,7 @@ function App() {
   const visible = useMemo(() => (executions ?? []).filter(e => {
     const matchesQuery = `${e.task_id} ${e.instruction} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())
     const matchesFilter = filter === 'all' || e.mode === filter ||
-      (filter === 'attention' && ((e.verifier_ran && e.verified === false) || e.status === 'failed')) ||
+      (filter === 'attention' && ((e.verifier_ran && e.verified === false && !e.verifier_inconclusive) || e.status === 'failed')) ||
       (filter === 'awaiting' && e.status === 'awaiting_approval')
     return matchesQuery && matchesFilter
   }), [executions, query, filter])
