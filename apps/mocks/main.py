@@ -11,6 +11,8 @@ setup.
 from __future__ import annotations
 
 import asyncio
+import time
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
@@ -20,6 +22,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from apps.mocks.state import (
+    Ticket,
     create_event,
     find_customer_by_email,
     new_state,
@@ -109,6 +112,7 @@ async def inbox_detail(request: Request, ticket_id: str) -> HTMLResponse:
     ticket = _state.tickets.get(ticket_id)
     if not ticket:
         raise HTTPException(404, detail=f"ticket {ticket_id} not found")
+    ticket = _maybe_stale_draft(ticket_id, ticket)
     return _render(
         request,
         "inbox_detail.html",
@@ -116,6 +120,25 @@ async def inbox_detail(request: Request, ticket_id: str) -> HTMLResponse:
         ticket=ticket,
         **_inbox_detail_vars(),
     )
+
+
+def _maybe_stale_draft(ticket_id: str, ticket: Ticket) -> Ticket:
+    """Eventual consistency, read side only.
+
+    The draft is already committed. For `draft_read_stale_ms` after the write,
+    reads still show the ticket without it, so a reader cannot tell "not yet
+    visible" from "never written". The stored state is untouched: the oracle and
+    the write counter still see the real value.
+    """
+    window = _state.chaos.draft_read_stale_ms
+    if not window or not ticket.draft_reply:
+        return ticket
+    committed = _state.draft_committed_at.get(ticket_id)
+    if committed is None:
+        return ticket
+    if (time.monotonic() - committed) * 1000.0 >= window:
+        return ticket
+    return replace(ticket, draft_reply=None)
 
 
 @app.post("/inbox/{ticket_id}/draft")
@@ -234,6 +257,7 @@ class ChaosUpdate(BaseModel):
     popup: bool | None = None
     ticket_503_once: bool = False
     canvas_controls: bool | None = None
+    draft_read_stale_ms: int | None = None
 
 
 @app.post("/__chaos")

@@ -2,6 +2,7 @@
 secondary and clearly labeled as a weaker signal."""
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
@@ -203,6 +204,38 @@ async def _run_checks(
 
 
 async def _run_one(
+    executor: BrowserExecutor, check: VerifierCheck, *, retry_nav: bool = False,
+) -> Evidence:
+    """One attempt, unless the check opted into a settle window.
+
+    With `settle_ms` set, a failing read is retried until it passes or the
+    window closes. If it is still failing at the deadline we cannot tell a write
+    that never landed from one we cannot see yet, so the result is reported
+    inconclusive. That is the honest answer, and it is NOT a miss: the runtime
+    must not feed it back to the agent as something to fix, because the fix for
+    an invisible-but-committed write is another write.
+    """
+    ev = await _attempt_one(executor, check, retry_nav=retry_nav)
+    settle_ms = getattr(check, "settle_ms", 0) or 0
+    if ev.ok or ev.inconclusive or settle_ms <= 0:
+        return ev
+
+    interval = max(1, getattr(check, "poll_interval_ms", 50) or 50)
+    deadline = time.monotonic() + settle_ms / 1000.0
+    while time.monotonic() < deadline:
+        await asyncio.sleep(interval / 1000.0)
+        ev = await _attempt_one(executor, check, retry_nav=retry_nav)
+        # An inconclusive read (the verifier's own page load failed) already
+        # means "couldn't tell", so stop rather than burning the window on it.
+        if ev.ok or ev.inconclusive:
+            return ev
+
+    ev.inconclusive = True
+    ev.detail = f"{ev.detail} (still absent {settle_ms}ms after first read)"
+    return ev
+
+
+async def _attempt_one(
     executor: BrowserExecutor, check: VerifierCheck, *, retry_nav: bool = False,
 ) -> Evidence:
     try:

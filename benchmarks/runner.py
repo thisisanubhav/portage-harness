@@ -113,6 +113,11 @@ class TrialResult:
     # Any metric that reads `verified` MUST gate on this first.
     verifier_ran: bool
     verified: bool
+    # The verifier ran, did not pass, and every failing check was inconclusive
+    # (could not be evaluated) rather than a real miss. `verified` is False here
+    # too, so "the verifier said no" MUST also gate on this: a stale read is not
+    # the verifier catching anything.
+    verifier_inconclusive: bool
     oracle_passed: bool
     recovery_fired: bool
     duplicate_actions: int
@@ -236,6 +241,7 @@ async def _run_trial(
         success=record.success,
         verifier_ran=verifier_ran,
         verified=verified,
+        verifier_inconclusive=bool(verification and verification.inconclusive_only),
         oracle_passed=oracle_passed,
         recovery_fired=bool(recovery and recovery.events),
         duplicate_actions=dup,
@@ -329,8 +335,12 @@ def _aggregate(results: list[TrialResult]) -> ModeAggregate:
         # MUST gate on verifier_ran. Without it, baseline (verifier never runs,
         # so `verified` is trivially False) is credited with catching every
         # oracle failure it never looked at.
+        # Also gates on NOT inconclusive: a check that could not be evaluated
+        # has not caught anything, and crediting it would inflate exactly the
+        # number this project points at.
         verifier_catches_false_completion=rate(
-            lambda r: r.verifier_ran and r.success and not r.verified and not r.oracle_passed
+            lambda r: r.verifier_ran and r.success and not r.verified
+            and not r.verifier_inconclusive and not r.oracle_passed
         ),
         recovery_rate=rate(lambda r: r.success and r.oracle_passed and any(
             e["recovered"]

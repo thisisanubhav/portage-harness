@@ -1,7 +1,7 @@
 # Every claim, and the test that holds it
 
 Not marketing. Each row has a corresponding test under `tests/`.
-**154 tests, all passing. Run `uv run pytest`.**
+**158 tests, all passing. Run `uv run pytest`.**
 
 | Claim | Where |
 | --- | --- |
@@ -16,6 +16,8 @@ Not marketing. Each row has a corresponding test under `tests/`.
 | The agent pauses before a consequential action and sends only what a human approves; an approved send runs exactly once; a rejection blocks it and returns the human's note to the agent. | `tests/test_handoff.py` |
 | When the DOM resolver finds nothing, the vision fallback locates a *benign* target in a screenshot and clicks it; consequential controls are DOM-only; an off-target, mislabeled, consequential, or no-effect locate is refused, not clicked. | `tests/test_vision.py` |
 | A click/type that resolved but *timed out* is not blind-retried. The write may already have landed, so the agent is told to verify before repeating, rather than risk a duplicate. | `tests/test_recovery.py::test_effect_unknown_timeout_is_not_retried` |
+| A stale read is inconclusive, not a failed write. With a check's `settle_ms` window set, an empty read is re-read until the deadline; if it is still empty the verdict is `inconclusive` and the claim is never handed back, so the agent does not write a second time. Exactly one write reaches the server. Without a window, a missing value stays a hard failure, which t05 and t11 depend on. | `tests/test_stale_read_inconclusive.py` |
+| The API separates "could not tell" from "checks disagreed", so an inconclusive run is not painted as a failure. | `tests/test_api.py::test_api_separates_inconclusive_checks_from_real_disagreement` |
 | With `verify_on_done` (opt-in), a `Done` is checked against the page before it's accepted. A premature claim is handed back, and in a *scripted* run the work then lands (`oracle 0% -> 100%`). If the checks can't be evaluated, the run ends unverified, or with a gate attached and `gate_unverified_done` on, goes to a human. | `tests/test_verify_on_done.py`, `tests/test_benchmark_verify_on_done.py` |
 
 ## One claim deliberately not made

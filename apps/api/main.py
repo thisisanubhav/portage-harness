@@ -95,6 +95,22 @@ async def decide_approval(
     return {"ok": True, "approval": _approval_dict(await store.get_approval(approval_id))}
 
 
+def _inconclusive_only(r) -> bool:
+    """Mirror of VerificationResult.inconclusive_only, over the stored report.
+
+    Kept deliberately explicit rather than clever: a wrong answer here is the
+    difference between "we could not tell" and "the agent failed".
+    """
+    report = r.evidence.verification if r.evidence else None
+    if not report:
+        return False
+    checks = report.get("checks") or []
+    if not checks or report.get("passed"):
+        return False
+    failing = [c for c in checks if c.get("kind") != "model" and not c.get("ok")]
+    return bool(failing) and all(c.get("inconclusive") for c in failing)
+
+
 @app.get("/api/executions")
 async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
     rows = await store.list_executions(limit=50)
@@ -118,6 +134,13 @@ async def list_executions(store: MemoryStore = Depends(get_store)) -> dict:
                     and r.evidence.verification
                     and r.evidence.verification.get("checks")
                 ),
+                # Checks ran, none of them passed the run, and every failing one
+                # was inconclusive (a read that could not be evaluated, e.g. a
+                # stale replica) rather than a real miss. This is a THIRD state,
+                # not a flavour of failure: `verified` is False here too, so a
+                # consumer that reads a bare False would report "the checks
+                # disagreed" about a run where nothing disagreed with anything.
+                "verifier_inconclusive": _inconclusive_only(r),
                 "awaiting": _approval_dict(pending[r.id]) if r.id in pending else None,
                 "task_id": r.task_id,
                 "instruction": r.instruction[:140],

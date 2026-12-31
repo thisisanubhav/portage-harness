@@ -244,3 +244,49 @@ async def test_api_reports_verifier_ran_so_unchecked_never_reads_as_failed(seede
     # And an execution with no verification record at all.
     assert rows["exec_03"]["verified"] is None
     assert rows["exec_03"]["verifier_ran"] is False
+
+
+@pytest.mark.asyncio
+async def test_api_separates_inconclusive_checks_from_real_disagreement(
+    seeded_api,
+) -> None:
+    """A check that could not be evaluated is a third state, not a failure.
+
+    `verified` is False for a stale read and for a genuine miss alike, so the
+    API has to say which. Without this the dashboard paints "Checks disagreed"
+    over a run where nothing disagreed with anything, and the benchmark's
+    `caught` column takes credit for a read it never resolved.
+    """
+    store = MemoryStore(api_deps._sf)
+
+    # Genuinely missing: the element simply isn't there.
+    await store.save_evidence(
+        "exec_01",
+        verification={"passed": False, "checks": [
+            {"kind": "dom", "name": "draft", "ok": False, "detail": "value=''"},
+        ]},
+        recovery=[],
+    )
+    # Could not be evaluated: every failing check is inconclusive.
+    await store.save_evidence(
+        "exec_02",
+        verification={"passed": False, "checks": [
+            {"kind": "dom", "name": "draft", "ok": False,
+             "detail": "still absent 300ms after first read", "inconclusive": True},
+        ]},
+        recovery=[],
+    )
+
+    rows = {e["id"]: e for e in seeded_api.get("/api/executions").json()["executions"]}
+
+    # Identical `verified`; only the new field tells them apart.
+    assert rows["exec_01"]["verified"] is False
+    assert rows["exec_02"]["verified"] is False
+    assert rows["exec_01"]["verifier_ran"] is True
+    assert rows["exec_02"]["verifier_ran"] is True
+
+    assert rows["exec_01"]["verifier_inconclusive"] is False, "a real miss"
+    assert rows["exec_02"]["verifier_inconclusive"] is True, "could not tell"
+
+    # A record with nothing evaluated is still not inconclusive: nobody looked.
+    assert rows["exec_03"]["verifier_inconclusive"] is False
