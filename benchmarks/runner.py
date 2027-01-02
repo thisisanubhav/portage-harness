@@ -145,6 +145,7 @@ class TrialResult:
 async def _run_trial(
     *, task: Task, mock_base: str, provider: Provider, trial_i: int, mode: str,
     recovery_enabled: bool, verifier_enabled: bool, store: MemoryStore | None,
+    verify_on_done_override: bool | None = None,
 ) -> TrialResult:
     if not task.oracle:
         raise ValueError(f"{task.id} requires oracle assertions for benchmark scoring")
@@ -172,9 +173,20 @@ async def _run_trial(
             # Map the task's opt-in onto the harness arm only: the baseline must
             # stay a true no-verification control. Gated on verifier_enabled (not
             # the mode string) so the two always move together.
+            #
+            # `verify_on_done_override` breaks that coupling ON PURPOSE, for the
+            # one experiment that needs it: isolating mid-run verification from
+            # everything else the harness arm turns on. Without it the arms
+            # toggle recovery, the post-run verifier and verify_on_done together,
+            # so a difference between them cannot be attributed to any one of
+            # the three. Only --verify-on-done sets it; default stays None.
             config=RuntimeConfig(
                 max_steps=40,
-                verify_on_done=(verifier_enabled and task.verify_on_done),
+                verify_on_done=(
+                    (verifier_enabled and task.verify_on_done)
+                    if verify_on_done_override is None
+                    else verify_on_done_override
+                ),
             ),
             recovery=recovery,
             store=store,
@@ -379,10 +391,30 @@ ALL_TASKS = [
 ]
 
 
-def _is_last_trial(tasks, task, mode: str, i: int, trials: int) -> bool:
+# (arm label, verify_on_done override). None = honour the task's own opt-in.
+Arm = tuple[str, bool | None]
+
+_DEFAULT_ARMS: tuple[Arm, ...] = (("baseline", None), ("harness", None))
+
+# The isolation A/B: two full harness arms differing ONLY in verify_on_done.
+# Distinct labels matter — aggregation, the results JSON and the store all key
+# on the mode string, so reusing "harness" for both would silently pool them.
+_ISOLATION_ARMS: tuple[Arm, ...] = (
+    ("harness_vod_off", False),
+    ("harness_vod_on", True),
+)
+
+
+def _arms_for(verify_on_done: str) -> tuple[Arm, ...]:
+    """`auto` keeps the published baseline-vs-harness comparison. `isolate`
+    replaces it with the mid-run-verification A/B."""
+    return _DEFAULT_ARMS if verify_on_done == "auto" else _ISOLATION_ARMS
+
+
+def _is_last_trial(tasks, task, mode: str, i: int, trials: int, arms=_DEFAULT_ARMS) -> bool:
     """True only for the very final trial of the whole sweep, so we don't
     sleep after the last one for nothing."""
-    return task is tasks[-1] and mode == "harness" and i == trials - 1
+    return task is tasks[-1] and mode == arms[-1][0] and i == trials - 1
 
 
 async def run_cli(args: argparse.Namespace) -> int:
@@ -404,26 +436,37 @@ async def run_cli(args: argparse.Namespace) -> int:
         all_rows: list[TrialResult] = []
         aggregates: list[ModeAggregate] = []
 
+        arms = _arms_for(args.verify_on_done)
         for task in tasks:
-            for mode in ("baseline", "harness"):
-                trials: list[TrialResult] = []
-                for i in range(args.trials):
+            # INTERLEAVE the arms: trial i of every arm, then trial i+1. Running
+            # one arm to completion first spends the provider's per-minute token
+            # budget on it and starves whatever runs second — a real failure mode,
+            # not a hypothetical. The first isolation sweep of t12 scored 8/8 in
+            # the arm that ran first and 1/8 in the arm that ran second, purely
+            # from that ordering. Interleaving makes a rate limit hit both arms
+            # alike, so a truncated sample stays comparable instead of lopsided.
+            by_arm: dict[str, list[TrialResult]] = {mode: [] for mode, _ in arms}
+            for i in range(args.trials):
+                for mode, vod in arms:
                     provider = _provider_for(task.id, args.mock, settings)
                     tr = await _run_trial(
                         task=task, mock_base=args.mock, provider=provider,
                         trial_i=i, mode=mode,
-                        recovery_enabled=(mode == "harness"),
-                        verifier_enabled=(mode == "harness"),
+                        # Both isolation arms are full harness runs; only
+                        # verify_on_done differs between them.
+                        recovery_enabled=(mode != "baseline"),
+                        verifier_enabled=(mode != "baseline"),
                         store=store,
+                        verify_on_done_override=vod,
                     )
-                    trials.append(tr)
+                    by_arm[mode].append(tr)
                     # Pace trials to stay under a provider's tokens-per-minute
                     # cap. Free tiers are tight (Groq free: 8k TPM, and one
                     # trial of t01 can spend ~7k), so an unpaced sweep 429s
                     # partway through and the run is scored on a truncated
                     # sample. Sleeping is slower but the numbers stay real.
                     if args.pace_seconds and not _is_last_trial(
-                        tasks, task, mode, i, args.trials
+                        tasks, task, mode, i, args.trials, arms
                     ):
                         await asyncio.sleep(args.pace_seconds)
                     print(
@@ -431,8 +474,9 @@ async def run_cli(args: argparse.Namespace) -> int:
                         f"done={tr.success} verified={tr.verified} oracle={tr.oracle_passed} "
                         f"steps={tr.steps} duration={tr.duration_ms}ms"
                     )
-                all_rows.extend(trials)
-                aggregates.append(_aggregate(trials))
+            for mode, _ in arms:
+                all_rows.extend(by_arm[mode])
+                aggregates.append(_aggregate(by_arm[mode]))
 
         _print_summary(aggregates)
         _write_results(all_rows, aggregates, args, settings)
@@ -503,6 +547,11 @@ def _write_results(
         # distinguishable (otherwise identical-looking runs).
         "vision_enabled": settings.portage_vision_enabled,
         "vision_model": settings.portage_vision_model if settings.portage_vision_enabled else "",
+        # Which arm design ran. Without this an isolation run and a published
+        # baseline-vs-harness run are indistinguishable after the fact, and the
+        # arm labels alone are easy to misread as a renamed harness.
+        "arm_design": args.verify_on_done,
+        "arms": [m for m, _ in _arms_for(args.verify_on_done)],
         "trials": args.trials,
         "aggregates": [asdict(a) for a in aggs],
         "trials_detail": [asdict(r) for r in rows],
@@ -526,6 +575,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--provider", choices=["groq", "ollama", "openai", "scripted"],
         help="Override the configured provider.",
+    )
+    parser.add_argument(
+        "--verify-on-done", choices=["auto", "isolate"], default="auto",
+        help="auto (default): the published baseline-vs-harness arms, with the "
+             "task's own verify_on_done opt-in honoured in the harness arm. "
+             "isolate: replace those with two FULL harness arms that differ only "
+             "in verify_on_done (harness_vod_off / harness_vod_on), so a "
+             "difference is attributable to mid-run verification alone rather "
+             "than to recovery or the post-run verifier moving at the same time.",
     )
     parser.add_argument(
         "--no-store", action="store_true",
