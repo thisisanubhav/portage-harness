@@ -36,13 +36,21 @@ See [`limitations.md`](limitations.md) for the long version.
 
 ## Planned next
 
-1. **Live-model self-correction.** The mid-run verifier (phase 15) and its
-   `t11` proof are shipped, but the proof is *scripted* — it shows the
-   mechanism, not that a real model will catch and fix its own premature
-   `Done`. A powered A/B under a live model is the open measurement. A
-   related gap: a check reloads once and treats a loaded-but-empty page as a
-   real miss — it does not poll for an eventually-consistent write, so a
-   lagging read could push the agent to repeat a write.
+1. **Live-model self-correction — measured, and the answer was null.**
+   `t12_reply_then_schedule` (live-runnable, answer-free oracle) plus
+   `--verify-on-done isolate` now make the A/B possible. Under
+   `qwen/qwen3.8-27b` the control arm scored **8/8 confirmed successes and zero
+   false completions**, so there was nothing for mid-run verification to
+   repair. See [`claims.md`](claims.md) for the table and its limits. The open
+   measurement is no longer "does the mechanism work" but **"is there a task
+   where a live model actually claims `Done` early"** — eventually-consistent
+   writes, ambiguous save states, longer chains. The `vod_on` arm also needs
+   re-running at real `n`: rate limits left it at n=1.
+
+   The related read-side gap is **closed**: a check can now poll inside a
+   bounded `settle_ms` window and report `inconclusive` rather than a real miss
+   when every read stays empty to the deadline, so a lagging read no longer
+   pushes the agent to repeat a write. Off by default, per check.
 2. **Alt-strategy hints in the recovery engine.** Suggest widened targets
    in the observation when a resolver fails.
 3. **Replan trigger when loop detection fires.** Re-invoke the planner

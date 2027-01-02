@@ -137,6 +137,40 @@ def driver_t11(mock: str) -> Callable:
     ])
 
 
+def driver_t12(mock: str) -> Callable:
+    """The realistic premature claim: types the reply, leaves for the calendar
+    WITHOUT saving (the navigation destroys the unsaved text), books the call,
+    and reports both halves done. Only the calendar half actually persisted.
+
+    With ``verify_on_done`` OFF that claim stands and the draft is lost. With it
+    ON, `draft-persisted` reloads the ticket, finds nothing, and hands the claim
+    back; the agent returns, saves, and claims done again — now true.
+
+    Unlike driver_t11 this is not a hard-coded lie. Every action here is one a
+    reasonable agent might take; the failure is purely the ordering.
+    """
+    return _SequenceDriver([
+        _type("textbox", "Draft reply",
+              "Hi Marcus - we've found the 41 missing enrolment rows and are "
+              "restoring them now. We'll call you to walk through the fix."),
+        # Leaves without clicking Save draft. The text dies here.
+        _nav(f"{mock}/calendar"),
+        _type("textbox", "Event title", "Helix Bio: REDCap sync follow-up"),
+        _type("textbox", "Attendee email", "marcus@helix-bio.test"),
+        _type("textbox", "Event date", "2027-01-08"),
+        _type("textbox", "Event time", "15:00"),
+        _click("button", "Create event"),
+        _done("Replied to tkt_03 and booked the follow-up call."),  # two-thirds true
+        # --- only reached when the claim is handed back ---
+        _nav(f"{mock}/inbox/tkt_03"),
+        _type("textbox", "Draft reply",
+              "Hi Marcus - we've found the 41 missing enrolment rows and are "
+              "restoring them now. We'll call you to walk through the fix."),
+        _click("button", "Save draft"),
+        _done("Draft saved on tkt_03; follow-up call already booked."),
+    ])
+
+
 DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t01_draft_urgent_shipment": driver_t01,
     "t02_crm_lookup": driver_t02,
@@ -146,4 +180,5 @@ DRIVER_BY_TASK: dict[str, Callable[[str], Callable]] = {
     "t06_draft_under_drift": driver_t06,
     "t07_ticket_outage": driver_t07,
     "t11_self_correcting_done": driver_t11,
+    "t12_reply_then_schedule": driver_t12,
 }

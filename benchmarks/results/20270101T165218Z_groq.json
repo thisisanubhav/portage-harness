@@ -1,0 +1,721 @@
+{
+  "run_at": "2027-01-01T16:52:18+00:00",
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b",
+  "vision_enabled": false,
+  "vision_model": "",
+  "arm_design": "isolate",
+  "arms": [
+    "harness_vod_off",
+    "harness_vod_on"
+  ],
+  "trials": 8,
+  "aggregates": [
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trials": 8,
+      "infra_errors": 0,
+      "scored_trials": 8,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "done_rejections_total": 0,
+      "avg_steps": 9.0,
+      "avg_input_tokens": 10109.375,
+      "avg_output_tokens": 398.75,
+      "avg_duration_ms": 71945.75
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trials": 8,
+      "infra_errors": 7,
+      "scored_trials": 1,
+      "completion_rate": 1.0,
+      "oracle_rate": 1.0,
+      "verifier_ran_rate": 1.0,
+      "verified_rate": 1.0,
+      "confirmed_success_rate": 1.0,
+      "false_completion_rate": 0.0,
+      "verifier_catches_false_completion": 0.0,
+      "recovery_rate": 0.0,
+      "duplicate_actions_total": 0,
+      "done_rejections_total": 0,
+      "avg_steps": 9.0,
+      "avg_input_tokens": 10156.0,
+      "avg_output_tokens": 419.0,
+      "avg_duration_ms": 71160.0
+    }
+  ],
+  "trials_detail": [
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10138,
+      "output_tokens": 410,
+      "duration_ms": 77157,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=240",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 1,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10156,
+      "output_tokens": 415,
+      "duration_ms": 72075,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=240",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 2,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10034,
+      "output_tokens": 378,
+      "duration_ms": 70424,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=163",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 3,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10040,
+      "output_tokens": 379,
+      "duration_ms": 70530,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=173",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 4,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10121,
+      "output_tokens": 404,
+      "duration_ms": 71600,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=211",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 5,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10109,
+      "output_tokens": 397,
+      "duration_ms": 70453,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=222",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 6,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10121,
+      "output_tokens": 401,
+      "duration_ms": 71822,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=211",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_off",
+      "trial": 7,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10156,
+      "output_tokens": 406,
+      "duration_ms": 71505,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=240",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 0,
+      "success": true,
+      "verifier_ran": true,
+      "verified": true,
+      "verifier_inconclusive": false,
+      "oracle_passed": true,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 9,
+      "input_tokens": 10156,
+      "output_tokens": 419,
+      "duration_ms": 71160,
+      "reason": "done",
+      "tier_counts": {
+        "role+name": 7
+      },
+      "verification_detail": "deterministic=PASS confidence=medium",
+      "oracle_detail": "draft-persisted-on-ticket=ok; follow-up-call-booked=ok; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": true,
+          "detail": "len=240",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": true,
+          "detail": "'marcus@helix-bio.test' present",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 1,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 1,
+      "input_tokens": 808,
+      "output_tokens": 70,
+      "duration_ms": 121839,
+      "reason": "provider_error",
+      "tier_counts": {
+        "role+name": 1
+      },
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 2,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "duration_ms": 120921,
+      "reason": "provider_error",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 3,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "duration_ms": 120876,
+      "reason": "provider_error",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 4,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "duration_ms": 120948,
+      "reason": "provider_error",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 5,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "duration_ms": 120981,
+      "reason": "provider_error",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 6,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "duration_ms": 121263,
+      "reason": "provider_error",
+      "tier_counts": {},
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    },
+    {
+      "task_id": "t12_reply_then_schedule",
+      "mode": "harness_vod_on",
+      "trial": 7,
+      "success": false,
+      "verifier_ran": true,
+      "verified": false,
+      "verifier_inconclusive": false,
+      "oracle_passed": false,
+      "recovery_fired": false,
+      "duplicate_actions": 0,
+      "done_rejections": 0,
+      "steps": 1,
+      "input_tokens": 808,
+      "output_tokens": 70,
+      "duration_ms": 182400,
+      "reason": "provider_error",
+      "tier_counts": {
+        "role+name": 1
+      },
+      "verification_detail": "deterministic=FAIL confidence=low",
+      "oracle_detail": "draft-persisted-on-ticket=FAIL; follow-up-call-booked=FAIL; no-collateral-drafts=ok",
+      "recovery_events": [],
+      "checks": [
+        {
+          "kind": "dom",
+          "name": "draft-persisted",
+          "ok": false,
+          "detail": "value=''",
+          "inconclusive": false,
+          "from_reload": true
+        },
+        {
+          "kind": "text_present",
+          "name": "follow-up-scheduled",
+          "ok": false,
+          "detail": "'marcus@helix-bio.test' not on page",
+          "inconclusive": false,
+          "from_reload": true
+        }
+      ]
+    }
+  ]
+}
